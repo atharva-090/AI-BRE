@@ -1,0 +1,142 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "25e4923c-34df-4783-8417-da5265c041b8",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "9b644934-831f-4c4f-9414-6847905ddec3",
+      "name": "Webhook",
+      "webhookId": "25e4923c-34df-4783-8417-da5265c041b8"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "DELETE FROM policy_output_parameters \n   WHERE policy_id = {{ $json.body.policyId }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        320,
+        0
+      ],
+      "id": "e1fbd97f-a37f-46d1-96f3-8316668f2431",
+      "name": "Postgres",
+      "credentials": {
+        "postgres": {
+          "id": "0q4I2JKGTIUgViTh",
+          "name": "postgres db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "{{ $json.sqlQuery }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        860,
+        0
+      ],
+      "id": "8393750f-871d-4fa2-88c5-e0f7723410e6",
+      "name": "Postgres1",
+      "credentials": {
+        "postgres": {
+          "id": "0q4I2JKGTIUgViTh",
+          "name": "postgres db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get data from the webhook node (not from previous node)\nconst webhookData = $('Webhook').first().json.body;\nconst policyId = webhookData.policyId;\nconst outputParameterIds = webhookData.outputParameterIds;\n\n// If no parameters selected, return empty result\nif (!outputParameterIds || outputParameterIds.length === 0) {\n  return [{\n    json: {\n      policyId: policyId,\n      parametersCount: 0,\n      sqlQuery: '-- No parameters to insert',\n      message: 'No output parameters selected'\n    }\n  }];\n}\n\n// Generate INSERT query with multiple VALUES\nconst values = outputParameterIds.map((paramId, index) => {\n  return `(${policyId}, ${paramId}, ${index})`;\n}).join(',\\n  ');\n\nconst sqlQuery = `INSERT INTO policy_output_parameters (policy_id, output_parameter_id, display_order)\nVALUES\n  ${values};`;\n\nreturn [{\n  json: {\n    policyId: policyId,\n    outputParameterIds: outputParameterIds,\n    parametersCount: outputParameterIds.length,\n    sqlQuery: sqlQuery,\n    message: `Generated INSERT for ${outputParameterIds.length} parameters`\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        580,
+        0
+      ],
+      "id": "f6d84b11-0993-4525-aa7e-891c64ab19e0",
+      "name": "Code"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"success\": true,\n  \"message\": \"Policy output parameters updated successfully\",\n  \"policyId\": {{ $('Code').item.json.policyId }},\n  \"parametersCount\": {{ $('Code').item.json.parametersCount }},\n  \"timestamp\": \"{{ $now }}\"\n} ",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1180,
+        0
+      ],
+      "id": "3aad7dd8-2f13-45e0-af50-101898ce8fdf",
+      "name": "Respond to Webhook"
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Postgres",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres": {
+      "main": [
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres1": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code": {
+      "main": [
+        [
+          {
+            "node": "Postgres1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "93ba2dc9de740c48f0d31b81d5155fa6d9f9f500747168f013ba61119dd22ab0"
+  }
+}

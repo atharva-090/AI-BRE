@@ -1,0 +1,380 @@
+{
+  "id": 1,
+  "name": "Loan Eligibility Policy",
+  "description": "Policy to determine loan eligibility based on income, credit score, and property value",
+  "status": "Active",
+  "canvas_json": {
+    "nodes": [
+      {
+        "id": "start-1",
+        "type": "startNode",
+        "position": { "x": 50, "y": 200 },
+        "data": {
+          "label": "Start Application"
+        }
+      },
+      {
+        "id": "rule-1",
+        "type": "ruleNode",
+        "position": { "x": 300, "y": 200 },
+        "data": {
+          "label": "Income Check",
+          "ruleId": 1,
+          "expression": "annual_income >= 50000",
+          "category": "Employment Information",
+          "attributeId": 1,
+          "attributeName": "annual_income",
+          "operator": ">=",
+          "value": 50000,
+          "description": "Minimum annual income requirement"
+        }
+      },
+      {
+        "id": "rule-2",
+        "type": "ruleNode",
+        "position": { "x": 600, "y": 100 },
+        "data": {
+          "label": "Credit Score Check",
+          "ruleId": 2,
+          "expression": "credit_score >= 650",
+          "category": "Financial Information",
+          "attributeId": 5,
+          "attributeName": "credit_score",
+          "operator": ">=",
+          "value": 650,
+          "description": "Minimum credit score requirement"
+        }
+      },
+      {
+        "id": "rule-3",
+        "type": "ruleNode",
+        "position": { "x": 600, "y": 300 },
+        "data": {
+          "label": "Property Value Check",
+          "ruleId": 3,
+          "expression": "property_value >= 200000",
+          "category": "Property Details",
+          "attributeId": 8,
+          "attributeName": "property_value",
+          "operator": ">=",
+          "value": 200000,
+          "description": "Minimum property value requirement"
+        }
+      },
+      {
+        "id": "rule-4",
+        "type": "ruleNode",
+        "position": { "x": 900, "y": 50 },
+        "data": {
+          "label": "Employment Status",
+          "ruleId": 4,
+          "expression": "employment_status == 'Full-time'",
+          "category": "Employment Information",
+          "attributeId": 2,
+          "attributeName": "employment_status",
+          "operator": "==",
+          "value": "Full-time",
+          "description": "Must be full-time employed"
+        }
+      },
+      {
+        "id": "end-eligible",
+        "type": "endNode",
+        "position": { "x": 1200, "y": 150 },
+        "data": {
+          "label": "Approved",
+          "result": "eligible",
+          "description": "Loan application approved - all requirements met"
+        }
+      },
+      {
+        "id": "end-not-eligible",
+        "type": "endNode",
+        "position": { "x": 1200, "y": 350 },
+        "data": {
+          "label": "Rejected",
+          "result": "not-eligible",
+          "description": "Loan application rejected - requirements not met"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-start-income",
+        "source": "start-1",
+        "target": "rule-1",
+        "animated": true,
+        "style": { "stroke": "#3b82f6", "strokeWidth": 2 }
+      },
+      {
+        "id": "e-income-credit-yes",
+        "source": "rule-1",
+        "target": "rule-2",
+        "sourceHandle": "true",
+        "animated": true,
+        "style": { "stroke": "#10b981", "strokeWidth": 2 }
+      },
+      {
+        "id": "e-income-property-no",
+        "source": "rule-1",
+        "target": "rule-3",
+        "sourceHandle": "false",
+        "animated": true,
+        "style": { "stroke": "#ef4444", "strokeWidth": 2 }
+      },
+      {
+        "id": "e-credit-employment-yes",
+        "source": "rule-2",
+        "target": "rule-4",
+        "sourceHandle": "true",
+        "animated": true,
+        "style": { "stroke": "#10b981", "strokeWidth": 2 }
+      },
+      {
+        "id": "e-credit-reject-no",
+        "source": "rule-2",
+        "target": "end-not-eligible",
+        "sourceHandle": "false",
+        "animated": true,
+        "style": { "stroke": "#ef4444", "strokeWidth": 2 }
+      },
+      {
+        "id": "e-property-eligible-yes",
+        "source": "rule-3",
+        "target": "end-eligible",
+        "sourceHandle": "true",
+        "animated": true,
+        "style": { "stroke": "#10b981", "strokeWidth": 2 }
+      },
+      {
+        "id": "e-property-reject-no",
+        "source": "rule-3",
+        "target": "end-not-eligible",
+        "sourceHandle": "false",
+        "animated": true,
+        "style": { "stroke": "#ef4444", "strokeWidth": 2 }
+      },
+      {
+        "id": "e-employment-eligible-yes",
+        "source": "rule-4",
+        "target": "end-eligible",
+        "sourceHandle": "true",
+        "animated": true,
+        "style": { "stroke": "#10b981", "strokeWidth": 2 }
+      },
+      {
+        "id": "e-employment-reject-no",
+        "source": "rule-4",
+        "target": "end-not-eligible",
+        "sourceHandle": "false",
+        "animated": true,
+        "style": { "stroke": "#ef4444", "strokeWidth": 2 }
+      }
+    ]
+  },
+  "created_at": "2024-01-15T10:00:00Z",
+  "updated_at": "2024-01-15T10:00:00Z"
+}
+
+---
+
+Additional Sample Policy for Insurance Eligibility:
+
+{
+  "id": 2,
+  "name": "Insurance Eligibility Policy",
+  "description": "Policy to determine insurance eligibility based on age, health status, and coverage amount",
+  "status": "Draft",
+  "canvas_json": {
+    "nodes": [
+      {
+        "id": "start-1",
+        "type": "startNode",
+        "position": { "x": 100, "y": 100 },
+        "data": {
+          "label": "Start Insurance Application"
+        }
+      },
+      {
+        "id": "rule-1",
+        "type": "ruleNode",
+        "position": { "x": 300, "y": 200 },
+        "data": {
+          "label": "Age Check",
+          "ruleId": 5,
+          "expression": "age >= 18 AND age <= 65",
+          "category": "Personal Information",
+          "attributeId": 10,
+          "attributeName": "age",
+          "operator": "BETWEEN",
+          "value": [18, 65],
+          "description": "Age must be between 18 and 65"
+        }
+      },
+      {
+        "id": "rule-2",
+        "type": "ruleNode",
+        "position": { "x": 500, "y": 120 },
+        "data": {
+          "label": "Health Status",
+          "ruleId": 6,
+          "expression": "health_status == 'Good' OR health_status == 'Excellent'",
+          "category": "Health Information",
+          "attributeId": 12,
+          "attributeName": "health_status",
+          "operator": "IN",
+          "value": ["Good", "Excellent"],
+          "description": "Health status must be Good or Excellent"
+        }
+      },
+      {
+        "id": "rule-3",
+        "type": "ruleNode",
+        "position": { "x": 500, "y": 280 },
+        "data": {
+          "label": "Coverage Amount",
+          "ruleId": 7,
+          "expression": "coverage_amount <= 1000000",
+          "category": "Policy Details",
+          "attributeId": 15,
+          "attributeName": "coverage_amount",
+          "operator": "<=",
+          "value": 1000000,
+          "description": "Maximum coverage amount is $1M"
+        }
+      },
+      {
+        "id": "end-eligible",
+        "type": "endNode",
+        "position": { "x": 750, "y": 150 },
+        "data": {
+          "label": "Eligible",
+          "result": "eligible",
+          "description": "Insurance application approved"
+        }
+      },
+      {
+        "id": "end-not-eligible",
+        "type": "endNode",
+        "position": { "x": 750, "y": 350 },
+        "data": {
+          "label": "Not Eligible",
+          "result": "not-eligible",
+          "description": "Insurance application rejected"
+        }
+      },
+      {
+        "id": "end-review",
+        "type": "endNode",
+        "position": { "x": 750, "y": 250 },
+        "data": {
+          "label": "Manual Review",
+          "result": "pending",
+          "description": "Requires manual underwriting review"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-start-age",
+        "source": "start-1",
+        "target": "rule-1",
+        "animated": true,
+        "style": { "stroke": "#3b82f6", "strokeWidth": 2 }
+      },
+      {
+        "id": "e-age-health-yes",
+        "source": "rule-1",
+        "target": "rule-2",
+        "sourceHandle": "true",
+        "animated": true,
+        "style": { "stroke": "#10b981", "strokeWidth": 2 },
+        "label": "Yes",
+        "labelStyle": { "fill": "#10b981", "fontWeight": 600 }
+      },
+      {
+        "id": "e-age-reject-no",
+        "source": "rule-1",
+        "target": "end-not-eligible",
+        "sourceHandle": "false",
+        "animated": true,
+        "style": { "stroke": "#ef4444", "strokeWidth": 2 },
+        "label": "No",
+        "labelStyle": { "fill": "#ef4444", "fontWeight": 600 }
+      },
+      {
+        "id": "e-health-coverage-yes",
+        "source": "rule-2",
+        "target": "rule-3",
+        "sourceHandle": "true",
+        "animated": true,
+        "style": { "stroke": "#10b981", "strokeWidth": 2 },
+        "label": "Yes",
+        "labelStyle": { "fill": "#10b981", "fontWeight": 600 }
+      },
+      {
+        "id": "e-health-review-no",
+        "source": "rule-2",
+        "target": "end-review",
+        "sourceHandle": "false",
+        "animated": true,
+        "style": { "stroke": "#f59e0b", "strokeWidth": 2 },
+        "label": "No",
+        "labelStyle": { "fill": "#f59e0b", "fontWeight": 600 }
+      },
+      {
+        "id": "e-coverage-eligible-yes",
+        "source": "rule-3",
+        "target": "end-eligible",
+        "sourceHandle": "true",
+        "animated": true,
+        "style": { "stroke": "#10b981", "strokeWidth": 2 },
+        "label": "Yes",
+        "labelStyle": { "fill": "#10b981", "fontWeight": 600 }
+      },
+      {
+        "id": "e-coverage-review-no",
+        "source": "rule-3",
+        "target": "end-review",
+        "sourceHandle": "false",
+        "animated": true,
+        "style": { "stroke": "#f59e0b", "strokeWidth": 2 },
+        "label": "No",
+        "labelStyle": { "fill": "#f59e0b", "fontWeight": 600 }
+      }
+    ]
+  },
+  "created_at": "2024-01-15T11:00:00Z",
+  "updated_at": "2024-01-15T11:30:00Z"
+}
+
+---
+
+Database Schema Notes:
+
+1. The canvas_json field should be stored as JSON/JSONB in PostgreSQL
+2. Each rule node references:
+   - ruleId: Links to the rules table
+   - attributeId: Links to the attributes table  
+   - category: For UI grouping (from categories table)
+3. Node positions are stored for canvas layout
+4. Edge styling and animations are preserved
+5. Rule expressions can be simple (single condition) or complex (multiple conditions with AND/OR)
+
+SQL Insert Examples:
+
+INSERT INTO policies (name, description, status, canvas_json, created_at, updated_at) 
+VALUES (
+  'Loan Eligibility Policy',
+  'Policy to determine loan eligibility based on income, credit score, and property value',
+  'Active',
+  '[JSON_DATA_FROM_ABOVE]',
+  NOW(),
+  NOW()
+);
+
+The canvas_json structure allows for:
+- Complete visual flow recreation
+- Rule validation against attributes
+- Dynamic policy execution
+- Easy policy versioning and rollback

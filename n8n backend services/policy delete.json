@@ -1,0 +1,269 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "f5d72910-d39c-4801-94c7-6de27eb4ff87",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -980,
+        20
+      ],
+      "id": "4a157ba2-d5b3-49b5-a268-a38bafe587ce",
+      "name": "Webhook1",
+      "webhookId": "f5d72910-d39c-4801-94c7-6de27eb4ff87"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={\n  \"policy_id\": {{ $json.body.policy_id }},\n  \"confirm_deletion\": true\n}\n ",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -760,
+        20
+      ],
+      "id": "7fe718b5-d2ab-4743-9450-692876d87313",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT \n  p.id, \n  p.name, \n  p.description,\n  COUNT(DISTINCT pn.id) as node_count,\n  COUNT(DISTINCT pc.id) as connection_count,\n  COUNT(DISTINCT r.id) as rule_count\nFROM policies p\nLEFT JOIN policy_nodes pn ON p.id = pn.policy_id\nLEFT JOIN policy_connections pc ON p.id = pc.policy_id\nLEFT JOIN policy_nodes pn2 ON p.id = pn2.policy_id AND pn2.node_type = 'rule'\nLEFT JOIN rules r ON pn2.rule_id = r.id\nWHERE p.id = {{ $json.policy_id }}\nGROUP BY p.id, p.name, p.description;\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -540,
+        20
+      ],
+      "id": "63069384-31f3-4fa3-a93a-83a6864f8326",
+      "name": "Postgres",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "0q4I2JKGTIUgViTh",
+          "name": "postgres db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.id }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "string",
+                      "operation": "exists",
+                      "singleValue": true
+                    },
+                    "id": "37fde735-1715-4282-81e6-5a1f83e6797f"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Policy Exists"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e1beef4a-800f-4676-9217-060bb4d11b6c",
+                    "leftValue": "={{ $json.id }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notExists",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Policy Does not exist"
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        -320,
+        20
+      ],
+      "id": "25ad0286-9f50-418c-a431-547da79ef23a",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"success\": false,\n  \"error\": \"Policy not found\",\n  \"policy_id\": {{ $('Edit Fields').item.json.policy_id }}\n}\n ",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        280
+      ],
+      "id": "805baec2-79c1-45df-9019-db0b259431ad",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Delete in correct order to respect foreign key constraints\n\n-- Step 1: Delete rule_attributes for rules associated with this policy\nDELETE FROM rule_attributes \nWHERE rule_id IN (\n  SELECT DISTINCT r.id \n  FROM rules r\n  JOIN policy_nodes pn ON r.id = pn.rule_id\n  WHERE pn.policy_id = {{ $json.policy_id }}\n);\n\n-- Step 2: Delete policy_connections\nDELETE FROM policy_connections \nWHERE policy_id = {{ $json.policy_id }};\n\n-- Step 3: Delete policy_nodes\nDELETE FROM policy_nodes \nWHERE policy_id = {{ $json.policy_id }};\n\n-- Step 4: Delete rules that are only used by this policy\nDELETE FROM rules \nWHERE id IN (\n  SELECT DISTINCT r.id \n  FROM rules r\n  JOIN policy_nodes pn ON r.id = pn.rule_id\n  WHERE pn.policy_id = {{ $json.policy_id }}\n  AND NOT EXISTS (\n    SELECT 1 FROM policy_nodes pn2 \n    WHERE pn2.rule_id = r.id \n    AND pn2.policy_id != {{ $json.policy_id }}\n  )\n);\n\n-- Step 5: Delete the policy itself\nDELETE FROM policies \nWHERE id = {{ $json.policy_id }};\n\n-- Return confirmation\nSELECT \n  {{ $json.policy_id }} as deleted_policy_id,\n  '{{ $json.policy_name }}' as deleted_policy_name,\n  NOW() as deletion_timestamp;\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        240,
+        0
+      ],
+      "id": "068959c2-ed6e-48f6-81bb-f7c0c48fe235",
+      "name": "Postgres1",
+      "credentials": {
+        "postgres": {
+          "id": "0q4I2JKGTIUgViTh",
+          "name": "postgres db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"success\": true,\n  \"message\": \"Policy deleted successfully\",\n  \"deleted_policy\": {\n    \"id\": {{ $json.deleted_policy_id }} ,\n    \"name\": \" {{ $json.deleted_policy_name }}\",\n    \"description\": \"{{ $('Get Related Data').first().json.policy_description }}\"\n  },\n  \"deletion_summary\": {\n    \"nodes_deleted\": {{ $('Get Related Data').first().json.nodes_to_delete }},\n    \"connections_deleted\": {{ $('Get Related Data').first().json.connections_to_delete }},\n    \"rules_deleted\": {{ $('Get Related Data').first().json.rules_to_delete }},\n    \"timestamp\": \"{{ $json.deletion_timestamp }}\"\n  }\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        460,
+        0
+      ],
+      "id": "79e3b2c5-fb2d-4221-bab2-bd02150d308c",
+      "name": "Respond to Webhook1"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get policy information for deletion summary\nconst policyData = $input.item.json;\n\nreturn {\n  policy_id: policyData.id,\n  policy_name: policyData.name,\n  policy_description: policyData.description,\n  nodes_to_delete: policyData.node_count,\n  connections_to_delete: policyData.connection_count,\n  rules_to_delete: policyData.rule_count,\n  deletion_timestamp: new Date().toISOString()\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "f017cae3-80d7-4ca5-816f-48b0ec0f755b",
+      "name": "Get Related Data"
+    }
+  ],
+  "connections": {
+    "Webhook1": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Postgres",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Get Related Data",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres1": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Related Data": {
+      "main": [
+        [
+          {
+            "node": "Postgres1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "instanceId": "93ba2dc9de740c48f0d31b81d5155fa6d9f9f500747168f013ba61119dd22ab0"
+  }
+}

@@ -1,0 +1,191 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "c67de354-c9b8-482f-9cd7-b1c6489ab7b0",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        100,
+        0
+      ],
+      "id": "55da1d31-0b3b-4c67-a6ad-6214f20031bc",
+      "name": "Webhook",
+      "webhookId": "c67de354-c9b8-482f-9cd7-b1c6489ab7b0"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "{{ $json.deleteQuery }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        720,
+        0
+      ],
+      "id": "42fa3246-202c-4f8d-b1ba-43fc4c75934d",
+      "name": "Postgres",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "0q4I2JKGTIUgViTh",
+          "name": "postgres db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "{{ $json.insertQuery }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1300,
+        0
+      ],
+      "id": "3431eaaa-37f0-47e2-aa57-0e58537e24eb",
+      "name": "Postgres1",
+      "credentials": {
+        "postgres": {
+          "id": "0q4I2JKGTIUgViTh",
+          "name": "postgres db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const policyId = $input.first().json.body.policyId;\nconst nodeId = $input.first().json.body.nodeId;\n\nconst deleteQuery = `DELETE FROM output_configurations \nWHERE policy_id = ${policyId} \n  AND node_id = '${nodeId}'`;\n\nreturn [{\n  json: {\n    policyId,\n    nodeId,\n    deleteQuery,\n    message: `Prepared DELETE query for policy ${policyId}, node ${nodeId}`\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        400,
+        0
+      ],
+      "id": "a1f03386-bb7c-442f-8fcc-6f1ac9d279eb",
+      "name": "Code"
+    },
+    {
+      "parameters": {
+        "jsCode": "const webhookData = $('Webhook').first().json.body;\nconst policyId = webhookData.policyId;\nconst nodeId = webhookData.nodeId;\nconst outputs = webhookData.outputs;\n\n// Escape single quotes in strings for SQL\nconst escapeSql = (str) => str ? str.replace(/'/g, \"''\") : '';\n\n// Generate VALUES for each output\nconst values = outputs.map(output => {\n  const outputName = escapeSql(output.output_name);\n  const outputType = escapeSql(output.output_type);\n  const outputValue = escapeSql(output.output_value);\n  const description = escapeSql(output.description || '');\n  const executionPath = JSON.stringify(output.execution_path).replace(/'/g, \"''\");\n  \n  return `(\n    ${policyId},\n    '${nodeId}',\n    '${outputName}',\n    '${outputType}',\n    '${outputValue}',\n    ${output.priority},\n    '${executionPath}',\n    '${description}',\n    CURRENT_TIMESTAMP,\n    CURRENT_TIMESTAMP\n  )`;\n}).join(',\\n  ');\n\nconst insertQuery = `INSERT INTO output_configurations (\n  policy_id,\n  node_id,\n  output_name,\n  output_type,\n  output_value,\n  priority,\n  execution_path,\n  description,\n  created_at,\n  updated_at\n) VALUES\n  ${values};`;\n\nreturn [{\n  json: {\n    policyId,\n    nodeId,\n    outputsCount: outputs.length,\n    insertQuery,\n    message: `Generated single INSERT with ${outputs.length} rows`\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1020,
+        0
+      ],
+      "id": "41225655-0fc2-4377-b2e4-f3955a4ce9fd",
+      "name": "Code1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const webhookData = $('Webhook').first().json.body;\n\nreturn [{\n  json: {\n    success: true,\n    message: 'End node outputs saved successfully',\n    policyId: webhookData.policyId,\n    nodeId: webhookData.nodeId,\n    nodeName: webhookData.nodeName,\n    outputsCount: webhookData.outputs.length,\n    timestamp: new Date().toISOString()\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1580,
+        0
+      ],
+      "id": "44e15579-7c0d-4973-8677-27fcdda57917",
+      "name": "Code2"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n\"success\": {{ $json.success }},\n\"message\": \"{{ $json.message }}\",\n\"policyId\": {{ $json.policyId }},\n\"nodeId\": \"{{ $json.nodeId }}\",\n\"nodeName\": \"{{ $json.nodeName }}\",\n\"outputsCount\": {{ $json.outputsCount }},\n\"timestamp\": \"{{ $json.timestamp }}\"\n} ",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1860,
+        0
+      ],
+      "id": "124f78ee-107f-40b2-9f48-b8e1463645d0",
+      "name": "Respond to Webhook"
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres": {
+      "main": [
+        [
+          {
+            "node": "Code1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres1": {
+      "main": [
+        [
+          {
+            "node": "Code2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code": {
+      "main": [
+        [
+          {
+            "node": "Postgres",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code1": {
+      "main": [
+        [
+          {
+            "node": "Postgres1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code2": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "93ba2dc9de740c48f0d31b81d5155fa6d9f9f500747168f013ba61119dd22ab0"
+  }
+}

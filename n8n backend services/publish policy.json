@@ -1,0 +1,718 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "e5439010-928b-412a-870c-b366d457725b",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -540,
+        320
+      ],
+      "id": "a134c264-2888-4dd8-abb4-d33b8e936fd4",
+      "name": "Webhook",
+      "webhookId": "e5439010-928b-412a-870c-b366d457725b"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "Select * from policy_execution_cache WHERE policy_id = {{ $json.body.policy_id }}\n  ",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -300,
+        320
+      ],
+      "id": "d2dd288e-ed27-4d11-868e-555b107655d8",
+      "name": "Postgres",
+      "credentials": {
+        "postgres": {
+          "id": "0q4I2JKGTIUgViTh",
+          "name": "postgres db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = items[0].json;\nconst attrRegex = /\\[([^\\]]+)\\]/g;\n\nconst policyId = data.policy_id;\nconst nodes = data.execution_data?.nodes || [];\n\nconst attributesSet = new Set();\n\nfor (const node of nodes) {\n  if (node.node_type === \"rule\") {\n    const expressions = [node.fail_expression, node.pass_expression];\n    for (const expr of expressions) {\n      if (!expr) continue;\n      const matches = expr.matchAll(attrRegex);\n      for (const match of matches) {\n        attributesSet.add(match[1].trim());\n      }\n    }\n  }\n}\n\nconst input_data = {};\nfor (const attr of attributesSet) {\n  input_data[attr] = `{{${attr}}}`;\n}\n\nreturn [\n  {\n    json: {\n      policy_id: policyId.toString(),\n      input_data\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -60,
+        320
+      ],
+      "id": "688d49b7-8a0a-499f-8a2b-e224748d38e1",
+      "name": "Code"
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "schema": {
+          "__rl": true,
+          "value": "public",
+          "mode": "list",
+          "cachedResultName": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "policy_execution_cache",
+          "mode": "list",
+          "cachedResultName": "policy_execution_cache"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "is_deployed": true,
+            "policy_id": "={{ $('Webhook').item.json.body.policy_id }}",
+            "policy_status": "Published",
+            "deployed_version": "1.0",
+            "deployed_at": "={{ $now }}",
+            "deployed_by": "Atharva",
+            "deployment_status": "Deployed",
+            "url": "http://localhost:8080/execute-policy",
+            "request_format": "={{ $json }}",
+            "api_endpoint": "={{ $json.policy_id }}",
+            "policy_name": "={{ $('Postgres').item.json.policy_name }}",
+            "id": "={{ $('Postgres').item.json.id }}",
+            "execution_data": "={{ $('Postgres').item.json.execution_data }}"
+          },
+          "matchingColumns": [
+            "policy_id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "policy_id",
+              "displayName": "policy_id",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "policy_name",
+              "displayName": "policy_name",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "policy_status",
+              "displayName": "policy_status",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "execution_data",
+              "displayName": "execution_data",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": false,
+              "removed": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": false,
+              "removed": true
+            },
+            {
+              "id": "is_deployed",
+              "displayName": "is_deployed",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "deployed_version",
+              "displayName": "deployed_version",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "deployed_at",
+              "displayName": "deployed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "deployed_by",
+              "displayName": "deployed_by",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "deployment_status",
+              "displayName": "deployment_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "url",
+              "displayName": "url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "api_endpoint",
+              "displayName": "api_endpoint",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "request_format",
+              "displayName": "request_format",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "response_format",
+              "displayName": "response_format",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        240,
+        320
+      ],
+      "id": "12e2d5b5-5d66-48e2-b719-ba262c201a52",
+      "name": "Postgres1",
+      "credentials": {
+        "postgres": {
+          "id": "0q4I2JKGTIUgViTh",
+          "name": "postgres db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "Select * from policy_execution_cache WHERE policy_id = {{ $json.policy_id }}\n  ",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        460,
+        320
+      ],
+      "id": "42b22310-fc5c-4f7a-a469-72fcd12d7b5d",
+      "name": "Postgres2",
+      "credentials": {
+        "postgres": {
+          "id": "0q4I2JKGTIUgViTh",
+          "name": "postgres db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = items[0].json;\nconst policyId = data.policy_id?.toString() || \"\";\nconst policyName = data.policy_name || \"Untitled Policy\";\nconst nodes = data.execution_data?.nodes || [];\n\nconst ruleNodes = nodes.filter(n => n.node_type === \"rule\");\nconst endNodes = nodes.filter(n => n.node_type === \"end\");\n\nconst buildExecutionPath = () => {\n  const path = {};\n  for (const rule of ruleNodes) {\n    path[rule.node_id] = {\n      error: null,\n      evaluated: true,\n      fail_expression: rule.fail_expression || null,\n      node_name: rule.name || null,\n      pass_expression: rule.pass_expression || null,\n      result: \"pass\"\n    };\n  }\n  return path;\n};\n\nconst buildOutputs = (endNode) => {\n  if (!endNode.outputs || !endNode.outputs.length) return {};\n  const firstOutput = endNode.outputs[0];\n  const outputs = {};\n\n  for (const s of firstOutput.static_outputs || []) {\n    outputs[s.field_name] = s.value;\n  }\n  for (const d of firstOutput.dynamic_outputs || []) {\n    outputs[d.field_name] = d.expression;\n  }\n  return outputs;\n};\n\nconst executionResults = endNodes.map((endNode, index) => ({\n  end_node_name: endNode.name || `End Node ${index + 1}`,\n  end_node_reached: endNode.node_id,\n  execution_path: buildExecutionPath(),\n  matched_config: (endNode.outputs && endNode.outputs[0]?.output_name) || \"Path 1 Output\",\n  outputs: buildOutputs(endNode),\n  result_type: endNode.result_type || null\n}));\n\nconst result = {\n  execution_results: executionResults,\n  execution_time_ms: 1.0,\n  policy_id: policyId,\n  policy_name: policyName,\n  success: true,\n  timestamp: new Date().toISOString(),\n  total_execution_time_ms: 1.0,\n  total_paths: executionResults.length\n};\n\nreturn [\n  {\n    json: result\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        320
+      ],
+      "id": "00aca997-e1ec-49a4-8df5-5da2bbbf136f",
+      "name": "Code1"
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "schema": {
+          "__rl": true,
+          "value": "public",
+          "mode": "list",
+          "cachedResultName": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "policy_execution_cache",
+          "mode": "list",
+          "cachedResultName": "policy_execution_cache"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "is_deployed": true,
+            "policy_id": "={{ $('Webhook').item.json.body.policy_id }}",
+            "policy_status": "Published",
+            "deployed_version": "1.0",
+            "deployed_at": "={{ $now }}",
+            "deployed_by": "Atharva",
+            "deployment_status": "Deployed",
+            "url": "http://localhost:8080/execute-policy",
+            "api_endpoint": "={{ $json.policy_id }}",
+            "policy_name": "={{ $('Postgres').item.json.policy_name }}",
+            "id": "={{ $('Postgres').item.json.id }}",
+            "execution_data": "={{ $('Postgres').item.json.execution_data }}",
+            "response_format": "={{ $json }}"
+          },
+          "matchingColumns": [
+            "policy_id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "policy_id",
+              "displayName": "policy_id",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "policy_name",
+              "displayName": "policy_name",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "policy_status",
+              "displayName": "policy_status",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "execution_data",
+              "displayName": "execution_data",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": false,
+              "removed": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": false,
+              "removed": true
+            },
+            {
+              "id": "is_deployed",
+              "displayName": "is_deployed",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "deployed_version",
+              "displayName": "deployed_version",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "deployed_at",
+              "displayName": "deployed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "deployed_by",
+              "displayName": "deployed_by",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "deployment_status",
+              "displayName": "deployment_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "url",
+              "displayName": "url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "api_endpoint",
+              "displayName": "api_endpoint",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "request_format",
+              "displayName": "request_format",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": false,
+              "removed": true
+            },
+            {
+              "id": "response_format",
+              "displayName": "response_format",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        960,
+        320
+      ],
+      "id": "7d07459a-f59e-4730-ad69-1ea5e7ea1454",
+      "name": "Postgres3",
+      "credentials": {
+        "postgres": {
+          "id": "0q4I2JKGTIUgViTh",
+          "name": "postgres db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"Status\": \"success\",\n  \"policy_id\" : {{ $json.id }}\n} ",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1500,
+        320
+      ],
+      "id": "19071989-99d1-486e-8dc7-c921cd2b3619",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "policies",
+          "mode": "list",
+          "cachedResultName": "policies"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "updated_at": "={{ $now }}",
+            "id": "={{ $json.policy_id }}",
+            "status": "Deployed"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1200,
+        320
+      ],
+      "id": "eda5598f-5d9c-42f3-9bce-f500408b4777",
+      "name": "Postgres4",
+      "credentials": {
+        "postgres": {
+          "id": "0q4I2JKGTIUgViTh",
+          "name": "postgres db"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Postgres",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres": {
+      "main": [
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code": {
+      "main": [
+        [
+          {
+            "node": "Postgres1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres1": {
+      "main": [
+        [
+          {
+            "node": "Postgres2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres2": {
+      "main": [
+        [
+          {
+            "node": "Code1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code1": {
+      "main": [
+        [
+          {
+            "node": "Postgres3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres3": {
+      "main": [
+        [
+          {
+            "node": "Postgres4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres4": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "93ba2dc9de740c48f0d31b81d5155fa6d9f9f500747168f013ba61119dd22ab0"
+  }
+}

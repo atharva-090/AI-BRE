@@ -1,0 +1,458 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ $json.body }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -120,
+        1520
+      ],
+      "id": "6903e18a-686f-449b-9f29-0e2a3f636af4",
+      "name": "originalData1"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO policy_nodes (\n    policy_id, node_id, node_type, name, expression, description, \n    position_x, position_y, result_type, rule_id\n) VALUES (\n    {{ $json.policy_id }}, \n    '{{ $json.node_id }}', \n    '{{ $json.node_type }}', \n    '{{ $json.name }}', \n    {{ $json.expression ? \"'\" + $json.expression.replace(/'/g, \"''\") + \"'\" : \"NULL\" }}, \n    {{ $json.description ? \"'\" + $json.description.replace(/'/g, \"''\") + \"'\" : \"NULL\" }}, \n    {{ $json.position_x }}, \n    {{ $json.position_y }}, \n    {{ $json.result_type ? \"'\" + $json.result_type + \"'\" : \"NULL\" }}, \n    {{ $json.rule_id ? $json.rule_id : \"NULL\" }}\n)\nON CONFLICT (policy_id, node_id) \nDO UPDATE SET \n    node_type = EXCLUDED.node_type,\n    name = EXCLUDED.name,\n    expression = EXCLUDED.expression,\n    description = EXCLUDED.description,\n    position_x = EXCLUDED.position_x,\n    position_y = EXCLUDED.position_y,\n    result_type = EXCLUDED.result_type,\n    rule_id = EXCLUDED.rule_id;\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        700,
+        1520
+      ],
+      "id": "bfe4d28d-fb04-4e16-a649-01bd90d40d14",
+      "name": "Insert Nodes1",
+      "credentials": {
+        "postgres": {
+          "id": "0q4I2JKGTIUgViTh",
+          "name": "postgres db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get stroke color based on handle\nconst getStrokeColor = (handle) => {\n  if (!handle || handle === \"null\" || handle === null) return '#3b82f6';\n  switch(handle) {\n    case 'pass': return '#10b981';\n    case 'fail': return '#ef4444';\n    default: return '#3b82f6';\n  }\n};\n\n// Get the original webhook data from the originalData node\nconst webhookData = $('originalData1').item.json;\nconst policy = webhookData.policy;\nconst edges = webhookData.edges;\n\n// Debug: Log the edges to see what we're working with\nconsole.log('Edges data:', JSON.stringify(edges, null, 2));\n\n// Transform each edge\nconst transformedEdges = edges.map(edge => {\n  // Handle source_handle properly - convert \"null\" string to actual null\n  let sourceHandle = edge.source_handle;\n  if (sourceHandle === \"null\" || sourceHandle === null || sourceHandle === undefined) {\n    sourceHandle = null;\n  }\n  \n  const transformedEdge = {\n    policy_id: policy.id,\n    connection_id: edge.edge_id,\n    source_node_id: edge.source_node_id,\n    target_node_id: edge.target_node_id,\n    source_handle: sourceHandle,\n    animated: true,\n    stroke_color: getStrokeColor(sourceHandle),\n    stroke_width: 2\n  };\n  \n  // Debug: Log each transformed edge\n  console.log('Transformed edge:', JSON.stringify(transformedEdge, null, 2));\n  \n  return transformedEdge;\n});\n\nreturn transformedEdges.map(edge => ({ json: edge }));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        1520
+      ],
+      "id": "a14a8151-b043-409f-9f61-c22466484509",
+      "name": "Prepare Edges2"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO policy_connections (\n    policy_id, connection_id, source_node_id, target_node_id, \n    source_handle, animated, stroke_color, stroke_width\n) VALUES (\n    $1, $2, $3, $4, \n    CASE WHEN $5 = 'null' THEN NULL ELSE $5 END,\n    $6, $7, $8\n)\nON CONFLICT (policy_id, connection_id) \nDO UPDATE SET \n    source_node_id = EXCLUDED.source_node_id,\n    target_node_id = EXCLUDED.target_node_id,\n    source_handle = CASE WHEN EXCLUDED.source_handle = 'null' THEN NULL ELSE EXCLUDED.source_handle END,\n    animated = EXCLUDED.animated,\n    stroke_color = EXCLUDED.stroke_color,\n    stroke_width = EXCLUDED.stroke_width;\n",
+        "options": {
+          "queryReplacement": "=[   \"{{ $json.policy_id }}\",   \"{{ $json.connection_id }}\",   \"{{ $json.source_node_id }}\",   \"{{ $json.target_node_id }}\",   \"{{ $json.source_handle }}\",   \"{{ $json.animated }}\",   \"{{ $json.stroke_color }}\",   \"{{ $json.stroke_width }}\" ]"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1120,
+        1520
+      ],
+      "id": "e4d98a79-30dc-4f50-9108-c0b66bb4c80d",
+      "name": "Insert Connections1",
+      "credentials": {
+        "postgres": {
+          "id": "0q4I2JKGTIUgViTh",
+          "name": "postgres db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ============================================\n// N8N CODE NODE: Build Policy Execution Cache\n// ============================================\n// This code node builds the complete execution-ready JSON structure\n// for the policy_execution_cache table\n\n// Get the original webhook data\nconst webhookData = $('originalData1').item.json;\nconst policy = webhookData.policy;\nconst nodes = webhookData.nodes;\nconst edges = webhookData.edges;\n\n// Helper function to get node type\nconst getNodeType = (nodeType) => {\n  const typeMap = {\n    'ruleNode': 'rule',\n    'startNode': 'start',\n    'endNode': 'end'\n  };\n  return typeMap[nodeType] || nodeType;\n};\n\n// Helper function to extract attributes from expression\nconst extractAttributesFromExpression = (expression) => {\n  if (!expression) return [];\n  \n  // Match patterns like {Category.attribute}\n  const matches = expression.match(/{([^}]+)}/g) || [];\n  return matches.map(match => {\n    const fullName = match.slice(1, -1); // Remove braces\n    const parts = fullName.split('.');\n    return {\n      full_name: fullName,\n      category: parts[0] || '',\n      name: parts[1] || fullName\n    };\n  });\n};\n\n// Build nodes array with complete information\nconst executionNodes = nodes.map(node => {\n  const nodeType = getNodeType(node.node_type);\n  const baseNode = {\n    node_id: node.node_id,\n    node_type: nodeType,\n    name: node.label\n  };\n\n  // Add type-specific data\n  if (nodeType === 'rule') {\n    const passExpr = node.config?.passExpression || node.config?.expression || '';\n    const failExpr = node.config?.failExpression || '';\n    \n    baseNode.pass_expression = passExpr;\n    baseNode.fail_expression = failExpr;\n    \n    // Extract attributes from both expressions\n    const passAttrs = extractAttributesFromExpression(passExpr);\n    const failAttrs = extractAttributesFromExpression(failExpr);\n    \n    // Combine and deduplicate attributes\n    const allAttrs = [...passAttrs, ...failAttrs];\n    const uniqueAttrs = Array.from(\n      new Map(allAttrs.map(attr => [attr.full_name, attr])).values()\n    );\n    \n    baseNode.attributes = uniqueAttrs;\n  } else if (nodeType === 'end') {\n    baseNode.result_type = node.config?.result || null;\n    baseNode.outputs = []; // Will be populated from output_configurations table\n  }\n\n  return baseNode;\n});\n\n// Build connections array\nconst executionConnections = edges.map(edge => ({\n  source_node_id: edge.source_node_id,\n  target_node_id: edge.target_node_id,\n  source_handle: edge.source_handle === 'null' || !edge.source_handle ? null : edge.source_handle\n}));\n\n// Collect all unique attributes from all rule nodes\nconst allAttributes = [];\nexecutionNodes.forEach(node => {\n  if (node.attributes) {\n    node.attributes.forEach(attr => {\n      if (!allAttributes.find(a => a.full_name === attr.full_name)) {\n        allAttributes.push(attr);\n      }\n    });\n  }\n});\n\n// Build the complete execution data structure\nconst executionData = {\n  policy: {\n    id: policy.id,\n    name: policy.name,\n    status: policy.status\n  },\n  nodes: executionNodes,\n  connections: executionConnections,\n  attributes: allAttributes\n};\n\n// Return the data for insertion\nreturn [{\n  json: {\n    policy_id: policy.id,\n    policy_name: policy.name,\n    policy_status: policy.status,\n    execution_data: JSON.stringify(executionData)\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        1520
+      ],
+      "id": "0046f892-1e2b-4e08-96ff-f52d34401c46",
+      "name": "Build Execution Cache1"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select * from output_configurations where policy_id = {{ $json.policy_id }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1620,
+        1520
+      ],
+      "id": "34ca29bc-8eeb-4bc0-9860-14494ad37b70",
+      "name": "Fetch Output Configs1",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "0q4I2JKGTIUgViTh",
+          "name": "postgres db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ============================================\n// N8N CODE NODE: Merge Output Configurations\n// ============================================\n// This node fetches output configurations from the database\n// and merges them into the execution cache data\n\n// Get the execution data from previous node\nconst executionCacheData = $('Build Execution Cache1').item.json;\nconst executionData = JSON.parse(executionCacheData.execution_data);\n\n// Get output configurations from database query\n// This assumes a previous node fetched output_configurations for this policy\nconst outputConfigs = $input.all();\n\n// Group output configurations by node_id\nconst outputsByNode = {};\noutputConfigs.forEach(item => {\n  const config = item.json;\n  if (!outputsByNode[config.node_id]) {\n    outputsByNode[config.node_id] = [];\n  }\n  \n  // Parse output_value and execution_path if they're strings\n  let outputValue = config.output_value;\n  if (typeof outputValue === 'string') {\n    try {\n      outputValue = JSON.parse(outputValue);\n    } catch (e) {\n      outputValue = { static: [], dynamic: [] };\n    }\n  }\n  \n  let executionPath = config.execution_path;\n  if (typeof executionPath === 'string') {\n    try {\n      executionPath = JSON.parse(executionPath);\n    } catch (e) {\n      executionPath = {};\n    }\n  }\n  \n  outputsByNode[config.node_id].push({\n    priority: config.priority,\n    output_name: config.output_name,\n    execution_path: executionPath,\n    static_outputs: outputValue.static || [],\n    dynamic_outputs: outputValue.dynamic || []\n  });\n});\n\n// Merge outputs into end nodes\nexecutionData.nodes = executionData.nodes.map(node => {\n  if (node.node_type === 'end' && outputsByNode[node.node_id]) {\n    node.outputs = outputsByNode[node.node_id].sort((a, b) => a.priority - b.priority);\n  }\n  return node;\n});\n\n// Return updated execution data\nreturn [{\n  json: {\n    policy_id: executionCacheData.policy_id,\n    policy_name: executionCacheData.policy_name,\n    policy_status: executionCacheData.policy_status,\n    execution_data: JSON.stringify(executionData)\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2180,
+        1520
+      ],
+      "id": "b0e60073-cc39-4c40-b79a-d7c821a4c1d6",
+      "name": "Merge Output Configs1",
+      "alwaysOutputData": true,
+      "executeOnce": false,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO policy_execution_cache (policy_id, policy_name, policy_status, execution_data, updated_at)\nVALUES ($1, $2, $3, $4::jsonb, CURRENT_TIMESTAMP)\nON CONFLICT (policy_id)\nDO UPDATE SET\n    policy_name = EXCLUDED.policy_name,\n    policy_status = EXCLUDED.policy_status,\n    execution_data = EXCLUDED.execution_data,\n    updated_at = CURRENT_TIMESTAMP\nRETURNING id, policy_id, policy_name;",
+        "options": {
+          "queryReplacement": "=[\n  \"{{ $json.policy_id }}\",\n  \"{{ $json.policy_name }}\",\n  \"{{ $json.policy_status }}\",\n  \"{{ $json.execution_data }}\"\n]"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2420,
+        1520
+      ],
+      "id": "6abd0467-a29b-4640-b203-bec3c8e0427e",
+      "name": "Insert Execution Cache1",
+      "alwaysOutputData": false,
+      "credentials": {
+        "postgres": {
+          "id": "0q4I2JKGTIUgViTh",
+          "name": "postgres db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO policies (id, name, description, status, updated_at)\nVALUES ({{ $json.policy.id }}, '{{ $json.policy.name }}', '{{ $json.policy.description }}', '{{ $json.policy.status }}', CURRENT_TIMESTAMP)\nON CONFLICT (id) \nDO UPDATE SET \n    name = EXCLUDED.name,\n    description = EXCLUDED.description,\n    status = EXCLUDED.status,\n    updated_at = CURRENT_TIMESTAMP;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        100,
+        1520
+      ],
+      "id": "5b31a1ab-7409-4094-8ed8-81bf0aed53df",
+      "name": "Insert Policy",
+      "credentials": {
+        "postgres": {
+          "id": "0q4I2JKGTIUgViTh",
+          "name": "postgres db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "DELETE FROM policy_connections WHERE policy_id = $1;\nDELETE FROM policy_nodes WHERE policy_id = $1;",
+        "options": {
+          "queryReplacement": "=[\"{{ $('originalData1').item.json.policy.id }}\"]"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        300,
+        1520
+      ],
+      "id": "12f17308-80cb-4f77-a200-7907fefc945e",
+      "name": "Clear Nodes",
+      "credentials": {
+        "postgres": {
+          "id": "0q4I2JKGTIUgViTh",
+          "name": "postgres db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Node type mapping\nconst nodeTypeMap = {\n  'ruleNode': 'rule',\n  'startNode': 'start', \n  'endNode': 'end'\n};\n\n// Get the original webhook data from the originalData node\nconst webhookData = $('originalData1').item.json;\nconst policy = webhookData.policy;\nconst nodes = webhookData.nodes;\n\n// Transform each node\nconst transformedNodes = nodes.map(node => {\n  // Helper function to convert \"null\" strings to actual null\n  const handleNullString = (value) => {\n    if (value === \"null\" || value === null || value === undefined || value === \"\") {\n      return null;\n    }\n    return value;\n  };\n  \n  // Helper function to handle numeric nulls\n  const handleNullNumber = (value) => {\n    if (value === \"null\" || value === null || value === undefined || value === \"\") {\n      return null;\n    }\n    return parseInt(value) || null;\n  };\n  \n  return {\n    policy_id: policy.id,\n    node_id: node.node_id,\n    node_type: nodeTypeMap[node.node_type] || node.node_type,\n    name: node.label,\n    expression: handleNullString(node.config?.expression),\n    description: handleNullString(node.config?.description),\n    position_x: node.position_x,\n    position_y: node.position_y,\n    result_type: handleNullString(node.config?.result),\n    rule_id: handleNullNumber(node.rule_id)\n  };\n});\n\nreturn transformedNodes.map(node => ({ json: node }));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        1520
+      ],
+      "id": "83ac4fbf-3b3f-44d4-a317-8cce63dff664",
+      "name": "Prepare Nodes"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"success\": true,\n  \"message\": \"Policy saved successfully\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        2660,
+        1520
+      ],
+      "id": "935192f6-e768-4c7c-a997-bad71f1672c8",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.id }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "number",
+                      "operation": "exists",
+                      "singleValue": true
+                    },
+                    "id": "4d8a5234-63df-4645-8d3c-e370043b2e02"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Output Configs exists"
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "No output configs"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1900,
+        1520
+      ],
+      "id": "5e459b45-bf76-4692-ae8d-a7647ffb1701",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"success\": true,\n  \"message\": \"Policy saved successfully\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        2200,
+        1780
+      ],
+      "id": "649d704c-0eeb-403b-b28d-54760b3be652",
+      "name": "Respond to Webhook1"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "4ada441e-9d6e-4240-bf53-0748d270ba2f",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -360,
+        1520
+      ],
+      "id": "1374a78e-2d85-4d79-8dce-d593a4596910",
+      "name": "Webhook",
+      "webhookId": "4ada441e-9d6e-4240-bf53-0748d270ba2f"
+    }
+  ],
+  "connections": {
+    "originalData1": {
+      "main": [
+        [
+          {
+            "node": "Insert Policy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Nodes1": {
+      "main": [
+        [
+          {
+            "node": "Prepare Edges2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Edges2": {
+      "main": [
+        [
+          {
+            "node": "Insert Connections1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Connections1": {
+      "main": [
+        [
+          {
+            "node": "Build Execution Cache1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Execution Cache1": {
+      "main": [
+        [
+          {
+            "node": "Fetch Output Configs1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Output Configs1": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Output Configs1": {
+      "main": [
+        [
+          {
+            "node": "Insert Execution Cache1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Execution Cache1": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Policy": {
+      "main": [
+        [
+          {
+            "node": "Clear Nodes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear Nodes": {
+      "main": [
+        [
+          {
+            "node": "Prepare Nodes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Nodes": {
+      "main": [
+        [
+          {
+            "node": "Insert Nodes1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Merge Output Configs1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "originalData1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "93ba2dc9de740c48f0d31b81d5155fa6d9f9f500747168f013ba61119dd22ab0"
+  }
+}

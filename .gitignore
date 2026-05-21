@@ -1,0 +1,96 @@
+# =========================
+# OS / editor cruft
+# =========================
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+*.swp
+*~
+
+# =========================
+# IDE
+# =========================
+.vscode/
+.idea/
+*.iml
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# =========================
+# Node / frontend
+# =========================
+node_modules/
+dist/
+build/
+.cache/
+.next/
+.turbo/
+.eslintcache
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# =========================
+# Python
+# =========================
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+*.egg
+.eggs/
+.venv/
+venv/
+env/
+ENV/
+.python-version
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# =========================
+# Rust
+# =========================
+target/
+**/*.rs.bk
+Cargo.lock.bak
+
+# =========================
+# Env / secrets
+# =========================
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+secrets.json
+credentials.json
+
+# =========================
+# Logs / runtime
+# =========================
+*.log
+logs/
+pids/
+*.pid
+*.seed
+coverage/
+
+# =========================
+# Project-specific
+# =========================
+postgrest.zip
+postgrest-v11.zip
+postgrest/
+postgrest-v11/
+db backup/
+*.dump
+*.bak

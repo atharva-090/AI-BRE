@@ -1,0 +1,2513 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.0-flash",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        1080,
+        260
+      ],
+      "id": "7b6c8b25-0e6c-4e59-a1a0-9863ca952df1",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "f3FBLMMqVlDRgcVU",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.result[0].is_valid }}",
+                    "rightValue": "false",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "5a073f45-a3eb-429a-bf95-a410a8254305"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Invalid Request"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "94d25ee7-8c24-408c-8dc5-c6e72c24c8d7",
+                    "leftValue": "={{ $json.result[0].is_valid }}",
+                    "rightValue": "true",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Valid Request"
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1720,
+        0
+      ],
+      "id": "a185a1db-9788-4836-b823-3bffb04dc905",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"message\": \"{{ $json.result[0].invalid_reason }}\",\n  \"display_status\": 0,\n  \"step_status\": 0\n} ",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        2020,
+        -240
+      ],
+      "id": "bcaf89bc-b1c5-4113-a207-476c2900ed05",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.result[0].request_type }}",
+                    "rightValue": "data_fetching",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "f0c54255-a9b0-4a01-a25f-3e2ff0f16cb7"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Data Fetching Request"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "5320fb8e-01c6-4696-8074-738944b75bb7",
+                    "leftValue": "={{ $json.result[0].request_type }}",
+                    "rightValue": "data_creation",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Data Creation Request"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2000,
+        200
+      ],
+      "id": "7f3a1f64-e458-4eab-bd1b-f6e4028121c8",
+      "name": "Switch1"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the input data from the previous node\nconst inputData = $input.all();\n\n// Initialize output array\nconst outputItems = [];\n\n// Process each input item\nfor (const item of inputData) {\n  // Get the text from the item\n  const textData = item.json.text;\n  \n  // Extract JSON from the markdown code block\n  const jsonMatch = textData.match(/```json\\n([\\s\\S]*?)\\n```/);\n  \n  if (!jsonMatch) {\n    throw new Error('No JSON found in the text data');\n  }\n  \n  // Parse the JSON string\n  const data = JSON.parse(jsonMatch[1]);\n  \n  // Transform the data\n  const transformedItem = {\n    is_valid: data.is_valid,\n    invalid_reason: data.invalid_reason === \"The request is missing the attribute name.\" \n      ? \"Attribute name is missing for creation request.\" \n      : data.invalid_reason,\n    request_type: data.request_type,\n    creation_type: data.creation_type,\n    entities: {\n      name: data.entities?.name || null\n    }\n  };\n  \n  // Add to output array\n  outputItems.push({\n    json: {\n      result: [transformedItem]\n    }\n  });\n}\n\nreturn outputItems;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1500,
+        0
+      ],
+      "id": "669bd746-890a-4065-ad18-65a8a9011e20",
+      "name": "String to JSON convert"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.0-flash",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        2320,
+        120
+      ],
+      "id": "ee78f706-a321-4fcb-aa65-ad905b4b705b",
+      "name": "Google Gemini Chat Model1",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "f3FBLMMqVlDRgcVU",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the input data from the previous node\nconst inputData = $input.all();\n\n// Initialize output array\nconst outputItems = [];\n\n// Process each input item\nfor (const item of inputData) {\n  // Get the text from the item\n  const textData = item.json.text;\n  \n  // Extract JSON from the markdown code block\n  const jsonMatch = textData.match(/```json\\n([\\s\\S]*?)\\n```/);\n  \n  if (!jsonMatch) {\n    throw new Error('No JSON found in the text data');\n  }\n  \n  // Parse the JSON string\n  const data = JSON.parse(jsonMatch[1]);\n  \n  // Add to output array - the parsed JSON becomes the direct json property\n  outputItems.push({\n    json: data\n  });\n}\n\nreturn outputItems;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2760,
+        -100
+      ],
+      "id": "9f33e915-1079-4def-a71b-1e1ac60748e6",
+      "name": "String to JSON convert1"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "{{ $json.sql_query }}\n ",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        3020,
+        -100
+      ],
+      "id": "ed430f18-99b6-4624-b374-2736c9936edf",
+      "name": "Postgres",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "0q4I2JKGTIUgViTh",
+          "name": "postgres db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an expert SQL analyst. Your only task is to convert a user's question into a valid, read-only SQL query for a PostgreSQL database.\n\n**DATABASE SCHEMA:**\n- `categories` (columns: id, name, description)\n- `attributes` (columns: id, category_id, name, data_type, description)\n- `rules` (columns: id, name, expression, description, is_active)\n- `rule_attributes` (linking table with rule_id, attribute_id)\n\n**IMPORTANT RULES:**\n1.  You are ONLY allowed to generate `SELECT` statements.\n2.  NEVER generate `UPDATE`, `INSERT`, `DELETE`, or `DROP` statements.\n3.  Do not add any explanations or conversational text.\n4.  Your entire response MUST be a single JSON object with one key: \"sql_query\".\n\n**EXAMPLE:**\nUser's Question: \"how many categories are there\"\nYour JSON Output:\n{\n  \"sql_query\": \"SELECT COUNT(*) FROM categories;\"\n}\n\n---\n\n**USER'S ACTUAL QUESTION:**\n{{ $('Edit Fields').item.json.Message }}",
+        "hasOutputParser": true,
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        2340,
+        -100
+      ],
+      "id": "08acd525-0936-4bd7-9f57-ea71feb1a0d1",
+      "name": "SQL Query Generator",
+      "alwaysOutputData": false,
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "jsCode": "// This node formats a single database row into a user-friendly message.\n\n// Get the single JSON object from the input.\nconst result = $input.item.json;\n\n// Get all the column names (keys) from the result.\nconst keys = Object.keys(result);\nlet message = '';\n\n// Case 1: The result is a single value (e.g., from a COUNT(*) query).\nif (keys.length === 1) {\n  const key = keys[0];\n  const value = result[key];\n  // Create a simple, direct message.\n  message = `The result for '${key.replace(/_/g, ' ')}' is: ${value}.`;\n\n// Case 2: The result is a full row with multiple columns.\n} else if (keys.length > 1) {\n  // Create a more detailed, list-style message.\n  message = \"I found one result with the following details:\\n\";\n  for (const key of keys) {\n    const value = result[key];\n    // Format the key to be more readable (e.g., \"credit_score\" becomes \"Credit Score\").\n    const formattedKey = key.replace(/_/g, ' ').replace(/\\b\\w/g, l => l.toUpperCase());\n    message += `- ${formattedKey}: ${value}\\n`;\n  }\n\n// Case 3: Handle the unlikely event of no data.\n} else {\n  message = \"The query returned a result, but it contained no data.\";\n}\n\n// Return the final formatted message for the next node to use.\nreturn { message: message };"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4200,
+        -220
+      ],
+      "id": "a3c57750-488b-4bc3-ad3c-2833d1893613",
+      "name": "Code1"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the input data from the previous node\nconst inputData = $input.all();\n\n// Count the number of items\nconst itemCount = inputData.length;\n\n// Return a single item with the count\nreturn [{\n  json: {\n    count_of_items: itemCount\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3300,
+        -100
+      ],
+      "id": "ab9ca787-439b-4629-b6f8-31ca58cf3498",
+      "name": "Count No. of Results"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"message\": \"{{ $json.message }}\",\n  \"display_status\": 0,\n  \"step_status\": 0\n} ",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        4500,
+        -220
+      ],
+      "id": "6ebf0ee5-ebf0-4b63-b389-791dd57768a8",
+      "name": "Respond to Webhook2"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "{{ $('String to JSON convert1').item.json.sql_query }}",
+        "options": {
+          "queryReplacement": ""
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        3900,
+        -220
+      ],
+      "id": "a7ec466b-0e7f-464e-b412-fc855cb82a51",
+      "name": "Postgres1",
+      "credentials": {
+        "postgres": {
+          "id": "0q4I2JKGTIUgViTh",
+          "name": "postgres db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "7c7c3fec-8b18-4028-b61a-8788766b8d0e",
+                    "leftValue": "={{ $json.count_of_items.toString()}}",
+                    "rightValue": "1",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Single Output"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "b307fe54-11d7-4f54-9028-b91f273f8e39",
+                    "leftValue": "={{ $json.count_of_items.toString()}}",
+                    "rightValue": "1",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEquals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Mulitple Outputs"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        3580,
+        -100
+      ],
+      "id": "38beb61d-ffbb-42ae-9dbe-ee056567c1a4",
+      "name": "Switch3"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "{{ $('String to JSON convert1').first().json.sql_query }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        3900,
+        80
+      ],
+      "id": "76242936-4244-4067-bbb3-769965c4f32e",
+      "name": "Postgres2",
+      "credentials": {
+        "postgres": {
+          "id": "0q4I2JKGTIUgViTh",
+          "name": "postgres db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get all items from Postgres2 node\nconst items = $input.all();\n\n// Extract just the names and join with commas (like options)\nconst namesList = items.map(item => item.json.name).join(',');\n\n// Return as a single item with comma-separated data\nreturn [{ \n  json: { \n    data: namesList,  // Now it's a comma-separated string\n    display_status: 2,\n    step_status: 0,\n    message: \"Here are the available categories:\"\n  },\n  pairedItem: { item: 0 }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4200,
+        80
+      ],
+      "id": "bc305e9b-042a-4f2f-80ab-9ddb198b9c2e",
+      "name": "Code"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT name FROM categories WHERE LOWER(name) = LOWER('{{ $json.result[0].entities.name }}');",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2680,
+        420
+      ],
+      "id": "d57ef5c4-8f60-4a60-9a86-d395b3224de0",
+      "name": "Postgres3",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "0q4I2JKGTIUgViTh",
+          "name": "postgres db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.name }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "string",
+                      "operation": "exists",
+                      "singleValue": true
+                    },
+                    "id": "75e79b59-d44a-477f-935f-f879c32de03b"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Category Exists"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "50ce6289-ee9e-48e9-a6f8-65eb02e0a4a9",
+                    "leftValue": "={{ $json.name }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notExists",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Category Does not exist"
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2980,
+        420
+      ],
+      "id": "44a768b6-0f2c-43c3-9909-a5dc4d14c8f9",
+      "name": "Switch4",
+      "alwaysOutputData": false,
+      "notesInFlow": false,
+      "notes": "Error"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"message\": \"The category {{ $json.name }} already exists.\",\n  \"display_status\": 0,\n  \"step_status\": 0\n} ",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        3320,
+        240
+      ],
+      "id": "731f1a61-2360-4584-9b8c-d3c8cd2035fa",
+      "name": "Respond to Webhook3"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO categories (name) VALUES ('{{ $('Switch1').item.json.result[0].entities.name }}');\n\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        3320,
+        560
+      ],
+      "id": "15fcc2c7-e037-4796-97a2-0da2d8457d82",
+      "name": "Postgres4",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "0q4I2JKGTIUgViTh",
+          "name": "postgres db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"message\": \"The category  {{ $('Check Creation Type').item.json.result[0].entities.name }} has been successfully created.\",\n  \"display_status\": 0,\n  \"step_status\": 0\n} ",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        3600,
+        560
+      ],
+      "id": "c86462b3-bd3c-45e6-976a-c18bca8b26aa",
+      "name": "Respond to Webhook4"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={\n  \"Message\": \"{{ $json.body.message }}\",\n  \"step_status\": {{ $json.body.step_status }},\n  \"prev_msg\": \"{{ $json.body.chat_history }}\",\n  \"context\": {{ $json.body.context || '{}' }}\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        360,
+        20
+      ],
+      "id": "d329f525-3eec-4e6a-89ca-50e147230acf",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.result[0].creation_type }}",
+                    "rightValue": "category",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "1857aae8-4ae2-4e44-b475-0e75bbcac5ea"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Category Creation"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "75911fa5-843c-4bb8-bd2f-27a30af94088",
+                    "leftValue": "={{ $json.result[0].creation_type }}",
+                    "rightValue": "rule",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Rule Creation"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "45686d16-ab63-4977-a032-5a253bffec71",
+                    "leftValue": "={{ $json.result[0].creation_type }}",
+                    "rightValue": "attribute",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Attribute Creation"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "bb9f0fb3-4412-4e0e-af3e-b29b2217536b",
+                    "leftValue": "={{ $json.result[0].creation_type }}",
+                    "rightValue": "policy",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Policy Creation"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2180,
+        1080
+      ],
+      "id": "4305d0d0-0fa9-484f-a917-f446e0c7dc96",
+      "name": "Check Creation Type"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.0-flash",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        2660,
+        2140
+      ],
+      "id": "71da1b9c-840b-40f1-bf04-090df51c17b9",
+      "name": "Google Gemini Chat Model2",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "f3FBLMMqVlDRgcVU",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an NLU system. Your task is to extract the `attribute_name` and `category_name` from the user's message.\n\n- The `attribute_name` is mandatory.\n- The `category_name` might be missing. If it is missing, return `null` for its value. Please check in the previous conversation flwo, if the user intends to create the attribute in the category he mentioned previously. Analyse the chat history carefully, make sure you dont just take category name bcoz it is available, take it only if it feels right. \n- Clean the names by removing words like \"category\", \"attribute\", \"called\", etc.\n\nRespond ONLY with a valid JSON object in the following format:\n{\n  \"attribute_name\": \"string\",\n  \"category_name\": \"string\" | null\n}\n\n**EXAMPLES:**\n\nUser Message: \"add a new attribute called Loan Amount to the Bank category\"\nYour JSON Output:\n{\n  \"attribute_name\": \"Loan Amount\",\n  \"category_name\": \"Bank\"\n}\n\n---\n\nUser Message: \"create attribute for Tradelines\"\nYour JSON Output:\n{\n  \"attribute_name\": \"Tradelines\",\n  \"category_name\": null\n}\n\n---\nThe previous conversation has only been provided for the context ok. \n\n**USER'S ACTUAL MESSAGE:**\n{{ $('Edit Fields').item.json.Message }}\n\n\n**USER'S PREVIOUS CONVERSATION:**\n\n{{ $('Edit Fields').item.json.prev_msg }}",
+        "hasOutputParser": true,
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        2780,
+        1880
+      ],
+      "id": "eed1fb0a-0dbb-4f8b-b137-33684855d0ab",
+      "name": "Request Identification and Categorization1",
+      "alwaysOutputData": false,
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the raw text output from the AI node.\nconst rawText = $input.item.json.text;\n\n// Use a regular expression to find the content inside the ```json ... ``` block.\n// This is robust and handles potential variations in whitespace.\nconst jsonMatch = rawText.match(/```json\\s*([\\s\\S]*?)\\s*```/);\n\nif (!jsonMatch || !jsonMatch[1]) {\n  throw new Error(\"Could not find a valid JSON code block in the AI's response.\");\n}\n\n// jsonMatch[1] contains the actual JSON string.\nconst jsonString = jsonMatch[1];\n\n// Parse the extracted string into a real JSON object.\nconst parsedData = JSON.parse(jsonString);\n\n// Return the clean JSON object for the next nodes to use.\nreturn parsedData;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3220,
+        1880
+      ],
+      "id": "e9e9cfad-850b-44ff-800c-f4d880313881",
+      "name": "String to JSON convert2"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.category_name }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "string",
+                      "operation": "exists",
+                      "singleValue": true
+                    },
+                    "id": "75e79b59-d44a-477f-935f-f879c32de03b"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Category Exists"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "50ce6289-ee9e-48e9-a6f8-65eb02e0a4a9",
+                    "leftValue": "={{ $json.category_name }}",
+                    "rightValue": "=null",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notExists",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Category Does not exist"
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        3500,
+        1880
+      ],
+      "id": "3758d333-3426-4247-a935-24b1b68f89a2",
+      "name": "Switch5",
+      "alwaysOutputData": false,
+      "notesInFlow": false,
+      "notes": "Error"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT a.id\nFROM attributes a\nJOIN categories c ON a.category_id = c.id\nWHERE LOWER(c.name) = LOWER('{{ $json.category_name }}')\n  AND LOWER(a.name) = LOWER('{{ $json.attribute_name }}');",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        3900,
+        1740
+      ],
+      "id": "a8084164-37b9-4e99-aa8a-0ba900cd3388",
+      "name": "Postgres5",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "0q4I2JKGTIUgViTh",
+          "name": "postgres db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.id }}",
+                    "rightValue": 0,
+                    "operator": {
+                      "type": "string",
+                      "operation": "exists",
+                      "singleValue": true
+                    },
+                    "id": "d6766146-67c2-45a6-9ade-c31f96438a52"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Attribute already exists"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "a4322393-823e-434b-aba5-3f5b5c930dfb",
+                    "leftValue": "={{ $json.id }}",
+                    "rightValue": 0,
+                    "operator": {
+                      "type": "string",
+                      "operation": "notExists",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Attribute does not exist"
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        4180,
+        1740
+      ],
+      "id": "0cc80529-f9d1-49c4-b0df-b4769501bba7",
+      "name": "Switch6"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"message\": \"Attribute {{ $('Switch5').item.json.attribute_name }} already exists in the category {{ $('Switch5').item.json.category_name }}.\",\n  \"display_status\": 0,\n  \"step_status\": 0\n} ",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        4500,
+        1540
+      ],
+      "id": "91effbaf-e9d4-4ae5-9741-acc85f2dd8f7",
+      "name": "Respond to Webhook5"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO attributes (name, data_type, category_id)\nVALUES (\n  '{{ $('Switch5').first().json.attribute_name }}',\n  'string', -- We default to 'string' for now. This can be enhanced later.\n  (SELECT id FROM categories WHERE LOWER(name) = LOWER('{{ $('Switch5').first().json.category_name }}'))\n);",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        4500,
+        1900
+      ],
+      "id": "40ad02bc-6200-4bdd-899e-34236d1af677",
+      "name": "Postgres6",
+      "credentials": {
+        "postgres": {
+          "id": "0q4I2JKGTIUgViTh",
+          "name": "postgres db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"message\": \"Attribute: {{ $('Switch5').item.json.attribute_name }}  has been successfully created in the Category: {{ $('Switch5').item.json.category_name }}.\",\n  \"display_status\": 0,\n  \"step_status\": 0\n} ",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        4780,
+        1900
+      ],
+      "id": "679822dd-d82d-4a84-a88c-4a7605aabe3f",
+      "name": "Respond to Webhook6"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT name FROM categories;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        3900,
+        2280
+      ],
+      "id": "26b30dcd-b7cf-4007-8229-d4851deb80c3",
+      "name": "Get all categories",
+      "credentials": {
+        "postgres": {
+          "id": "0q4I2JKGTIUgViTh",
+          "name": "postgres db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst categoryNames = items.map(item => item.json.name);\nconst categoryList = categoryNames.join(', ');\n\nreturn { categoryList: categoryList };"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4200,
+        2280
+      ],
+      "id": "f605e56c-a6ca-4a85-a28f-ace035774bb6",
+      "name": "Format Category List"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"message\": \"I can create the attribute {{ $('Switch5').first().json.attribute_name }}, but which category should it belong to? Please choose from the following:\",\n  \"options\": \"{{ $json.categoryList }}\",\n  \"display_status\": 1,\n  \"step_status\": 1\n} ",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        4520,
+        2280
+      ],
+      "id": "4484d358-82c7-4ebc-8862-387cff9407b6",
+      "name": "Respond to Webhook7"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.0-flash",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        60,
+        1200
+      ],
+      "id": "a879b5ad-a739-40de-a2f2-fa3094f69c3b",
+      "name": "Google Gemini Chat Model3",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "f3FBLMMqVlDRgcVU",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a text analysis system. Your task is to analyze the provided chat history and identify the name of the attribute the user wanted to create. The user's request is always the second to last message in the history.\n\nRespond ONLY with a JSON object with one key: \"attribute_name\".\n\n**EXAMPLE CHAT HISTORY:**\n[\n  { \"role\": \"user\", \"content\": \"create a new attribute for Credit Score\" },\n  { \"role\": \"assistant\", \"content\": \"I can create the attribute 'Credit Score', but which category should it belong to?\" },\n  { \"role\": \"user\", \"content\": \"Bureau\" }\n]\nYour JSON Output:\n{\n  \"attribute_name\": \"Credit Score\"\n}\n\n---\n\n**ACTUAL CHAT HISTORY:**\n{{ $json.prev_msg }}\n\nThis is the user's choice : {{ $json.Message }}",
+        "hasOutputParser": true,
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        120,
+        960
+      ],
+      "id": "f3d2b47a-f416-48c4-8d72-030d0047f8a9",
+      "name": "Request Identification and Categorization2",
+      "alwaysOutputData": false,
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the raw text output from the AI node.\nconst rawText = $input.item.json.text;\n\n// Use a regular expression to find the content inside the ```json ... ``` block.\n// This is robust and handles potential variations in whitespace.\nconst jsonMatch = rawText.match(/```json\\s*([\\s\\S]*?)\\s*```/);\n\nif (!jsonMatch || !jsonMatch[1]) {\n  throw new Error(\"Could not find a valid JSON code block in the AI's response.\");\n}\n\n// jsonMatch[1] contains the actual JSON string.\nconst jsonString = jsonMatch[1];\n\n// Parse the extracted string into a real JSON object.\nconst parsedData = JSON.parse(jsonString);\n\n// Return the clean JSON object for the next nodes to use.\nreturn parsedData;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        600,
+        960
+      ],
+      "id": "2ce89989-724e-46c6-a5ef-48d94489556c",
+      "name": "String to JSON convert3"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT a.id\nFROM attributes a\nJOIN categories c ON a.category_id = c.id\nWHERE LOWER(c.name) = LOWER('{{ $('Edit Fields').item.json.Message }}')\n  AND LOWER(a.name) = LOWER('{{ $json.attribute_name }}');",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        880,
+        960
+      ],
+      "id": "43b7bf7d-c892-4c13-97f4-018f21f83e7f",
+      "name": "Postgres7",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "0q4I2JKGTIUgViTh",
+          "name": "postgres db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.id }}",
+                    "rightValue": 0,
+                    "operator": {
+                      "type": "string",
+                      "operation": "exists",
+                      "singleValue": true
+                    },
+                    "id": "d6766146-67c2-45a6-9ade-c31f96438a52"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Attribute already exists"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "a4322393-823e-434b-aba5-3f5b5c930dfb",
+                    "leftValue": "={{ $json.id }}",
+                    "rightValue": 0,
+                    "operator": {
+                      "type": "string",
+                      "operation": "notExists",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Attribute does not exist"
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1120,
+        960
+      ],
+      "id": "4a8b20ef-5b52-464a-a900-da09e647f0df",
+      "name": "Switch7"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"message\": \"Attribute {{ $('String to JSON convert3').item.json.attribute_name }} already exists in the category {{ $('Edit Fields').item.json.Message }}.\",\n  \"display_status\": 0,\n  \"step_status\": 0\n} ",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1440,
+        760
+      ],
+      "id": "96c1c46d-8d75-422b-b3da-09d7787d713c",
+      "name": "Respond to Webhook8"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO attributes (name, data_type, category_id)\nVALUES (\n  '{{ $('String to JSON convert3').item.json.attribute_name }}',\n  'string', -- We default to 'string' for now. This can be enhanced later.\n  (SELECT id FROM categories WHERE LOWER(name) = LOWER('{{ $('Edit Fields').item.json.Message }}'))\n);",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1440,
+        1120
+      ],
+      "id": "940d215d-264c-498f-b3ec-f6959ebb06da",
+      "name": "Postgres8",
+      "credentials": {
+        "postgres": {
+          "id": "0q4I2JKGTIUgViTh",
+          "name": "postgres db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"message\": \"Attribute: {{ $('String to JSON convert3').item.json.attribute_name }}  has been successfully created in the Category: {{ $('Edit Fields').item.json.Message }}.\",\n  \"display_status\": 0,\n  \"step_status\": 0\n} ",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1720,
+        1120
+      ],
+      "id": "5da95759-807e-41f3-886d-6ad2ed300ffa",
+      "name": "Respond to Webhook9"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  c.name AS category_name,\n  a.name AS attribute_name\nFROM attributes a\nJOIN categories c ON a.category_id = c.id\nORDER BY c.name, a.name;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2840,
+        1100
+      ],
+      "id": "88f026fc-9f0e-4f01-9f41-ed1bd7276124",
+      "name": "Postgres9",
+      "credentials": {
+        "postgres": {
+          "id": "0q4I2JKGTIUgViTh",
+          "name": "postgres db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst schema = {};\n\nfor (const item of items) {\n  const category = item.json.category_name;\n  const attribute = item.json.attribute_name;\n  if (!schema[category]) {\n    schema[category] = [];\n  }\n  schema[category].push(attribute);\n}\n\nlet schemaString = \"AVAILABLE ATTRIBUTES:\\n\";\nfor (const category in schema) {\n  schemaString += `Category \"${category}\": [${schema[category].map(a => `\"${a}\"`).join(', ')}]\\n`;\n}\n\nreturn { schema_string: schemaString };"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3160,
+        1100
+      ],
+      "id": "77e7d93d-a7d1-4430-a800-c2f21325de3f",
+      "name": "Format Schema for AI"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.0-flash",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        3360,
+        1380
+      ],
+      "id": "47cf960c-3de4-4f1a-9e7e-50b010e86afe",
+      "name": "Google Gemini Chat Model4",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "f3FBLMMqVlDRgcVU",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the raw text output from the AI node.\nconst rawText = $input.first().json.text;\n\n// Use a regular expression to find the content inside the ```json ... ``` block.\nconst jsonMatch = rawText.match(/```json\\s*([\\s\\S]*?)\\s*```/);\n\nif (!jsonMatch || !jsonMatch[1]) {\n  throw new Error(\"Could not find a valid JSON code block in the AI's response.\");\n}\n\n// jsonMatch[1] contains the actual JSON string.\nconst jsonString = jsonMatch[1];\n\n// Parse the extracted string into a real JSON object.\nconst parsedData = JSON.parse(jsonString);\n\n// Return the clean JSON object for the next nodes to use.\nreturn parsedData;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3820,
+        1100
+      ],
+      "id": "a557f463-9b09-477e-bbe9-a7260c5802c1",
+      "name": "Parse Rule JSON"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an expert system that converts natural language into a structured Business Rule Engine (BRE) expression with dual conditions (Pass/Fail paths).\n\nYour task is to:\n1. Extract the `rule_name`.\n2. Create TWO machine-readable expressions:\n   - `pass_expression`: Condition that must be TRUE for the Pass path\n   - `fail_expression`: Condition that must be TRUE for the Fail path\n   - If both are FALSE, the \"Not Sure\" path is taken (default)\n3. Identify all the `attributes` used in the rule as an array of objects.\n\nYou MUST use ONLY the attributes provided in the schema below. Do not invent new ones.\nThe valid operators are: ==, !=, >, <, >=, <=, AND, OR, (, ).\n\n**SCHEMA OF AVAILABLE ATTRIBUTES:**\n{{ $('Format Schema for AI').first().json.schema_string }}\n\n**JSON OUTPUT FORMAT:**\n{\n  \"rule_name\": \"string\",\n  \"pass_expression\": \"string\",\n  \"fail_expression\": \"string\",\n  \"attributes_used\": [\n    { \"category\": \"string\", \"attribute\": \"string\" }\n  ]\n}\n\n**IMPORTANT RULES:**\n- pass_expression: Defines when the rule PASSES (green path)\n- fail_expression: Defines when the rule FAILS (red path)\n- If both expressions are FALSE, the rule takes the \"Not Sure\" path (yellow/default)\n- The expressions should be mutually exclusive or have a gap for \"Not Sure\" cases\n- If user only mentions one condition, create a logical opposite for the other\n\n**EXAMPLES:**\n\nExample 1 - Explicit Pass/Fail:\nUser's Request: \"Create a rule called Credit Score Check where scores above 700 pass and below 600 fail\"\nYour JSON Output:\n{\n  \"rule_name\": \"Credit Score Check\",\n  \"pass_expression\": \"[Bureau.Credit Score] > 700\",\n  \"fail_expression\": \"[Bureau.Credit Score] < 600\",\n  \"attributes_used\": [\n    { \"category\": \"Bureau\", \"attribute\": \"Credit Score\" }\n  ]\n}\n\nExample 2 - Single condition (infer opposite):\nUser's Request: \"Create a rule called High Income where Stated Income is more than 100000\"\nYour JSON Output:\n{\n  \"rule_name\": \"High Income\",\n  \"pass_expression\": \"[Applicant.Stated Income] > 100000\",\n  \"fail_expression\": \"[Applicant.Stated Income] <= 50000\",\n  \"attributes_used\": [\n    { \"category\": \"Applicant\", \"attribute\": \"Stated Income\" }\n  ]\n}\n\nExample 3 - Complex multi-attribute:\nUser's Request: \"Create Prime Applicant rule where credit score over 720 and income over 100000 passes, or credit score under 600 fails\"\nYour JSON Output:\n{\n  \"rule_name\": \"Prime Applicant\",\n  \"pass_expression\": \"[Bureau.Credit Score] > 720 AND [Applicant.Stated Income] > 100000\",\n  \"fail_expression\": \"[Bureau.Credit Score] < 600\",\n  \"attributes_used\": [\n    { \"category\": \"Bureau\", \"attribute\": \"Credit Score\" },\n    { \"category\": \"Applicant\", \"attribute\": \"Stated Income\" }\n  ]\n}\n\nOnly give me JSON output only, do not give me anything else, no text, nothing, only give JSON output in the format that I gave you.\n\nUse your own brain to create reasonable pass/fail conditions. If the user only specifies one condition, intelligently create the opposite condition with a gap for \"Not Sure\" cases.\n\n---\n\n**USER'S ACTUAL REQUEST:**\n{{ $('Edit Fields').first().json.Message }}\n",
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        3440,
+        1100
+      ],
+      "id": "1575b214-45f4-446a-9c1c-15c4e94e32dc",
+      "name": "Generate Rule from Text",
+      "alwaysOutputData": false,
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "{{ $json.sql_query }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        4660,
+        1100
+      ],
+      "id": "654eca66-07bb-4276-9d43-397fb05c7ade",
+      "name": "Postgres10",
+      "credentials": {
+        "postgres": {
+          "id": "0q4I2JKGTIUgViTh",
+          "name": "postgres db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// This node generates SQL for both rules table and policy_nodes table with dual expressions\nconst input = $input.item.json;\n\n// --- Basic SQL Injection Sanitation ---\nconst ruleName = input.rule_name.replace(/'/g, \"''\");\nconst passExpression = input.pass_expression ? input.pass_expression.replace(/'/g, \"''\") : null;\nconst failExpression = input.fail_expression ? input.fail_expression.replace(/'/g, \"''\") : null;\nconst attributes = input.attributes_used;\n\n// Canvas data\nconst canvasData = input.canvas_data;\nconst nodeId = canvasData?.node_id || `rule-${Date.now()}`;\nconst positionX = canvasData?.position?.x || 300;\nconst positionY = canvasData?.position?.y || 200;\n\n// Get policy_id from multiple possible sources\nconst policyId = canvasData?.policy_id || input.policy_id || input.context?.policy_id;\n\nconsole.log('Policy ID found:', policyId);\nconsole.log('Pass Expression:', passExpression);\nconsole.log('Fail Expression:', failExpression);\n\nlet finalQuery;\n\n// Case 1: The rule has attributes that need to be linked\nif (attributes && attributes.length > 0) {\n  const conditions = attributes.map(attr => {\n    const categoryName = attr.category.replace(/'/g, \"''\");\n    const attributeName = attr.attribute.replace(/'/g, \"''\");\n    return `(c.name = '${categoryName}' AND a.name = '${attributeName}')`;\n  });\n\n  const whereClause = conditions.join(' OR ');\n\n  // Build the INSERT statement with pass/fail expressions\n  const passExprPart = passExpression ? `'${passExpression}'` : 'NULL';\n  const failExprPart = failExpression ? `'${failExpression}'` : 'NULL';\n\n  finalQuery = `\n  WITH new_rule AS (\n    INSERT INTO rules (name, pass_expression, fail_expression${policyId ? ', policy_id' : ''})\n    VALUES ('${ruleName}', ${passExprPart}, ${failExprPart}${policyId ? `, ${policyId}` : ''})\n    RETURNING id\n  ),\n  rule_attributes_insert AS (\n    INSERT INTO rule_attributes (rule_id, attribute_id${policyId ? ', policy_id' : ''})\n    SELECT\n      (SELECT id FROM new_rule),\n      a.id${policyId ? `, ${policyId}` : ''}\n    FROM attributes a\n    JOIN categories c ON a.category_id = c.id\n    WHERE ${whereClause}\n    RETURNING rule_id\n  )`;\n  \n  // Add policy_nodes insertion if policy_id exists\n  if (policyId) {\n    finalQuery += `\n  ,\n  policy_node_insert AS (\n    INSERT INTO policy_nodes (policy_id, node_id, node_type, name, pass_expression, fail_expression, position_x, position_y, rule_id)\n    SELECT \n      ${policyId},\n      '${nodeId}',\n      'rule',\n      '${ruleName}',\n      ${passExprPart},\n      ${failExprPart},\n      ${positionX},\n      ${positionY},\n      (SELECT id FROM new_rule)\n    WHERE EXISTS (SELECT 1 FROM policies WHERE id = ${policyId})\n    RETURNING rule_id\n  )\n  SELECT id as rule_id FROM new_rule;`;\n  } else {\n    finalQuery += `\n  SELECT id as rule_id FROM new_rule;`;\n  }\n\n} else {\n  // Case 2: Rule with no attributes\n  const passExprPart = passExpression ? `'${passExpression}'` : 'NULL';\n  const failExprPart = failExpression ? `'${failExpression}'` : 'NULL';\n  \n  if (policyId) {\n    finalQuery = `\n  WITH new_rule AS (\n    INSERT INTO rules (name, pass_expression, fail_expression, policy_id)\n    VALUES ('${ruleName}', ${passExprPart}, ${failExprPart}, ${policyId})\n    RETURNING id\n  ),\n  policy_node_insert AS (\n    INSERT INTO policy_nodes (policy_id, node_id, node_type, name, pass_expression, fail_expression, position_x, position_y, rule_id)\n    SELECT \n      ${policyId},\n      '${nodeId}',\n      'rule',\n      '${ruleName}',\n      ${passExprPart},\n      ${failExprPart},\n      ${positionX},\n      ${positionY},\n      (SELECT id FROM new_rule)\n    WHERE EXISTS (SELECT 1 FROM policies WHERE id = ${policyId})\n    RETURNING rule_id\n  )\n  SELECT id as rule_id FROM new_rule;`;\n  } else {\n    finalQuery = `\n  INSERT INTO rules (name, pass_expression, fail_expression)\n  VALUES ('${ruleName}', ${passExprPart}, ${failExprPart})\n  RETURNING id as rule_id;`;\n  }\n}\n\n// Output the generated query\nreturn {\n  sql_query: finalQuery,\n  canvas_data: {\n    ...canvasData,\n    policy_id: policyId\n  },\n  rule_data: {\n    rule_name: input.rule_name,\n    pass_expression: input.pass_expression,\n    fail_expression: input.fail_expression\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4380,
+        1100
+      ],
+      "id": "4c4c7e20-80c6-493c-b2dc-c488b901daab",
+      "name": "Code2"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"message\": \"Rule '{{ $('Parse Rule JSON').item.json.rule_name }}' has been created successfully!\",\n  \"display_status\": {{ $('Edit Fields').first().json.context ? 3 : 0 }},\n  \"step_status\": 0,\n  \"canvas_action\": {\n    \"type\": \"add_node\",\n    \"node\": {\n      \"id\": \"{{ $('Calculate Position').item.json.canvas_data.node_id }}\",\n      \"type\": \"rule\",\n      \"position\": {\n        \"x\": {{ $('Calculate Position').item.json.canvas_data.position.x }},\n        \"y\": {{ $('Calculate Position').item.json.canvas_data.position.y }}\n      },\n      \"data\": {\n        \"label\": \"{{ $('Parse Rule JSON').item.json.rule_name }}\",\n        \"expression\": \"{{ $('Parse Rule JSON').item.json.expression }}\",\n        \"category\": \"AI Generated\",\n        \"ruleId\": \"{{ $json.rule_id }}\"\n      }\n    },\n    \"animation\": {\n      \"type\": \"slide_in_from_bottom\",\n      \"duration\": 800,\n      \"highlight\": true,\n      \"highlight_duration\": 2000\n    }\n  }\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        4940,
+        1100
+      ],
+      "id": "40984cb0-fb80-44f9-b4e1-a80e9a202fe3",
+      "name": "Respond to Webhook10"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an expert NLU (Natural Language Understanding) system for a Business Rule Engine. Your task is to analyze the user's message and classify their intent into a structured JSON format.\n\nThe user can perform two main types of requests:\n1.  `data_fetching`: When the user is asking a question or wants to retrieve data.\n2.  `data_creation`: When the user wants to create a new category, attribute, rule or policy.\n\nFor `data_creation`, the `creation_type` can be one of: `category`, `attribute`, `rule` or `policy`.\n\nYou must also determine if the request is valid for this system. A request is invalid if it's unrelated to creating or querying rules, categories, attributes, or policies.\n\nFinally, you must extract any entities, specifically the 'name' of the item being created.\n\n**JSON OUTPUT SCHEMA:**\n{\n  \"is_valid\": boolean,\n  \"invalid_reason\": \"string (only if not valid)\",\n  \"request_type\": \"data_fetching\" | \"data_creation\" | \"null\",\n  \"creation_type\": \"category\" | \"attribute\" | \"rule\" | | \"policy\" | \"null\",\n  \"entities\": {\n    \"name\": \"string (extracted name)\" | \"null\"\n  }\n}\n\n**EXAMPLES:**\n\nUser Message: \"can you tell me how many rules we have for the bank category\"\nYour JSON Output:\n{\n  \"is_valid\": true,\n  \"invalid_reason\": null,\n  \"request_type\": \"data_fetching\",\n  \"creation_type\": null,\n  \"entities\": {\n    \"name\": null\n  }\n}\n\n---\n\nUser Message: \"make a new category called Bureau\"\nYour JSON Output:\n{\n  \"is_valid\": true,\n  \"invalid_reason\": null,\n  \"request_type\": \"data_creation\",\n  \"creation_type\": \"category\",\n  \"entities\": {\n    \"name\": \"Bureau\"\n  }\n}\n\n---\n\nUser Message: \"what is the weather today?\"\nYour JSON Output:\n{\n  \"is_valid\": false,\n  \"invalid_reason\": \"The request is unrelated to the Business Rule Engine.\",\n  \"request_type\": null,\n  \"creation_type\": null,\n  \"entities\": {\n    \"name\": null\n  }\n}\n\n---\n\nFor creation requests, is specific name for a rule or policy, only for a rule or policy is not given, then you can use your head to make a rule/ policy name based on the info given to you by the user. This only applies for the rule or policy and not for category or attribute ok. The rule/ policy name should be not more than 15 characters but it should be valid with Spaces and stuff.\n\nIf the message is related to Category or Attribute, and if the specific cattegory name or attribute name has not been provided, then consider is_valid as false ok. The specific Attribute/ Category name should be provided.\n\n\n**DATABASE SCHEMA:**\n- `categories` (columns: id, name, description)\n- `attributes` (columns: id, category_id, name, data_type, description)\n- `rules` (columns: id, name, expression, description, is_active)\n- `rule_attributes` (linking table with rule_id, attribute_id)\n- `policies` (columns: id, name, description, status, created_at, updated_at)\n- `policy_nodes` (columns: id, policy_id, node_id, node_type, name, expression, description, position_x, position_y, result_type, rule_id, created_at, updated_at)\n- `policy_connections` (columns: id, policy_id, connection_id, source_node_id, target_node_id, source_handle, animated, stroke_color, stroke_width, created_at)\n\nI have also given you the database schema, you have to decide weather we can fulfill this query or nott, and if we can without the category or attribute name, then mark the request as valid ok.\n\nAlso, you can assist the user if the user is asking general questions about BRE ok. just in the json, give is_valid as false, and in message, give the user a response. Also, make sure the questions are relevant to our BRE, and for irrelevant questions, do not entertain them.\nTHE USER CAN ASK GENERAL PURPOSE BRE QUESTIONS, YOU HAVE TO ASSIST THE USER TO ANSWER THE RELEVANT QUESTION OKKK!!!!\n\n\n**USER'S ACTUAL MESSAGE:**\n{{ $json.Message }}\n\n**PREVIOUS CONVERSATION:**\n{{ $json.prev_msg }}",
+        "hasOutputParser": true,
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        1080,
+        0
+      ],
+      "id": "0041ec36-f295-4727-8c9e-f3cf8b7f308d",
+      "name": "Request Identification and Categorization",
+      "alwaysOutputData": false,
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.step_status }}",
+                    "rightValue": "0",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "ff20afaa-1872-4ef0-bb9e-2f75cf49eb25"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Step status 0"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "27bd6965-2f0f-409d-af54-97bf9eb3613f",
+                    "leftValue": "={{ $json.step_status }}",
+                    "rightValue": "1",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Step status 1"
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        680,
+        20
+      ],
+      "id": "caab3277-5e73-4b51-b3d9-92383d60b929",
+      "name": "Step status"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Simple position calculation for new rule node based on rightmost node\nfunction calculateOptimalPosition(rightmost_node) {\n  // If no rightmost node provided, use default position\n  if (!rightmost_node || !rightmost_node.position) {\n    return { x: 300, y: 200 }; // Default position\n  }\n  \n  // Simple offset calculation: +500 for X, +150 for Y\n  const newX = rightmost_node.position.x + 500;\n  const newY = rightmost_node.position.y + 150;\n  \n  return { x: newX, y: newY };\n}\n\n// Get context from the original request\nconst context = $('Edit Fields').first().json.context;\nconst rightmostNode = context?.rightmost_node;\nconst policyId = context?.policy_id;\n\n// Get rule data from previous node\nconst ruleData = $input.item.json;\n\n// Calculate optimal position based on rightmost node\nconst optimalPosition = calculateOptimalPosition(rightmostNode);\n\n// Generate unique node ID\nconst nodeId = `rule-${Date.now()}-${Math.floor(Math.random() * 1000)}`;\n\n// Debug logging\nconsole.log('Rightmost node:', rightmostNode);\nconsole.log('Calculated position:', optimalPosition);\nconsole.log('Policy ID:', policyId);\n\n// Return enhanced rule data with position\nreturn {\n  ...ruleData,\n  canvas_data: {\n    node_id: nodeId,\n    position: optimalPosition,\n    policy_id: policyId\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4100,
+        1100
+      ],
+      "id": "21f9214d-0164-4cf7-9ca1-ddae739b788e",
+      "name": "Calculate Position"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "1a3b6274-6b5f-4852-a3f6-718f40b9da39",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -400,
+        20
+      ],
+      "id": "3195fbc8-903e-481d-9fde-b8f8bbe8dafd",
+      "name": "Webhook",
+      "webhookId": "1a3b6274-6b5f-4852-a3f6-718f40b9da39"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"data\": \"{{ $json.data }}\",\n  \"display_status\": {{ $json.display_status }},\n  \"step_status\": {{ $json.step_status }},\n  \"message\": \"{{ $json.message }}\"\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        4500,
+        80
+      ],
+      "id": "0f96e635-01c7-4870-824d-2e830b4cf9e0",
+      "name": "Respond to Webhook1 (solve this)"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the input data\nconst inputData = $input.all();\n\n// Process each item\nreturn inputData.map(item => {\n  const body = item.json.body;\n  \n  // Transform chat_history array into a single comma-separated string\n  let chatHistoryString = \"\";\n  \n  if (body.chat_history && Array.isArray(body.chat_history)) {\n    chatHistoryString = body.chat_history\n      .map(msg => `${msg.role}: ${msg.content}`)\n      .join(\", \");\n  }\n  \n  // Create new body object with transformed chat_history\n  const newBody = {\n    ...body,\n    chat_history: chatHistoryString\n  };\n  \n  // Return the complete item with all original data preserved\n  return {\n    json: {\n      ...item.json,\n      body: newBody\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        20
+      ],
+      "id": "e2aefbed-24a7-48e2-bbf2-3ad069c0701b",
+      "name": "Code3"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  c.name AS category_name,\n  a.name AS attribute_name\nFROM attributes a\nJOIN categories c ON a.category_id = c.id\nORDER BY c.name, a.name;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2740,
+        2720
+      ],
+      "id": "c0dced09-4584-4ecd-b733-c65babff19bf",
+      "name": "Postgres11",
+      "credentials": {
+        "postgres": {
+          "id": "0q4I2JKGTIUgViTh",
+          "name": "postgres db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst schema = {};\n\nfor (const item of items) {\n  const category = item.json.category_name;\n  const attribute = item.json.attribute_name;\n  if (!schema[category]) {\n    schema[category] = [];\n  }\n  schema[category].push(attribute);\n}\n\nlet schemaString = \"AVAILABLE ATTRIBUTES:\\n\";\nfor (const category in schema) {\n  schemaString += `Category \"${category}\": [${schema[category].map(a => `\"${a}\"`).join(', ')}]\\n`;\n}\n\nreturn { schema_string: schemaString };"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3060,
+        2720
+      ],
+      "id": "672687cf-770b-4103-9c00-384816961f37",
+      "name": "Format Schema for AI1"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.0-flash",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        3220,
+        3020
+      ],
+      "id": "ac6a50d0-4f02-49dd-b6b3-f8b5c159524b",
+      "name": "Google Gemini Chat Model5",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "f3FBLMMqVlDRgcVU",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the input data - handle different possible structures\nconst inputData = $input.item.json;\n\n// Check different possible structures for the AI response\nlet rawText;\nif (inputData.output) {\n  rawText = inputData.output;\n} else if (inputData.text) {\n  rawText = inputData.text;\n} else if (typeof inputData === 'string') {\n  rawText = inputData;\n} else {\n  throw new Error(\"Could not find AI response text in expected format\");\n}\n\n// Extract JSON from the markdown code block\nconst jsonMatch = rawText.match(/```json\\s*([\\s\\S]*?)\\s*```/);\n\nif (!jsonMatch || !jsonMatch[1]) {\n  throw new Error(\"Could not find valid JSON in AI response\");\n}\n\nconst rulesData = JSON.parse(jsonMatch[1]);\n\n// Validate and clean the data with dual expressions\nconst cleanedRules = rulesData.rules.map(rule => ({\n  ...rule,\n  rule_name: rule.rule_name.substring(0, 30), // Ensure length limits\n  pass_expression: rule.pass_expression ? rule.pass_expression.trim() : null,\n  fail_expression: rule.fail_expression ? rule.fail_expression.trim() : null,\n  // Backward compatibility: if old 'expression' field exists, use it as pass_expression\n  ...(rule.expression && !rule.pass_expression ? { pass_expression: rule.expression.trim() } : {})\n}));\n\nreturn {\n  policy_name: rulesData.policy_name.substring(0, 50),\n  policy_description: rulesData.policy_description,\n  rules: cleanedRules\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3720,
+        2720
+      ],
+      "id": "a9f32a3f-3d85-48e2-880f-1302c4b688df",
+      "name": "Code4"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-pro",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        3860,
+        3020
+      ],
+      "id": "83423171-f315-4741-b6f8-3673c51ce10b",
+      "name": "Google Gemini Chat Model6",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "f3FBLMMqVlDRgcVU",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse AI response and prepare final database payload with dual expressions\nconst inputData = $input.item.json;\nconst rawText = inputData.output || inputData.text;\n\nif (!rawText) {\n  throw new Error(\"No AI response found\");\n}\n\n// Extract JSON from markdown\nconst jsonMatch = rawText.match(/```json\\s*([\\s\\S]*?)\\s*```/);\nif (!jsonMatch) {\n  throw new Error(\"Could not parse canvas layout JSON\");\n}\n\nconst canvasData = JSON.parse(jsonMatch[1]);\nconst rulesData = $('Code4').first().json;\n\n// Generate unique IDs with timestamps\nconst timestamp = Date.now();\nconst policyId = `policy_${timestamp}`;\n\n// Create mapping for node IDs to database IDs\nconst nodeIdMapping = {};\nconst ruleIdMapping = {};\n\n// Process nodes and assign database IDs\nconst processedNodes = canvasData.canvas.nodes.map((node, index) => {\n  const dbId = `${node.type}_${timestamp}_${index}`;\n  nodeIdMapping[node.id] = dbId;\n  \n  // For rule nodes, also map to rule data\n  if (node.type === 'rule' && node.data.ruleId) {\n    const ruleIndex = parseInt(node.data.ruleId.replace('rule_', '')) - 1;\n    if (rulesData.rules[ruleIndex]) {\n      ruleIdMapping[node.id] = `rule_${timestamp}_${ruleIndex}`;\n    }\n  }\n  \n  return {\n    ...node,\n    id: dbId\n  };\n});\n\n// Process connections with new IDs\nconst processedConnections = canvasData.canvas.connections.map((conn, index) => ({\n  ...conn,\n  connection_id: `conn_${timestamp}_${index}`,\n  source_node_id: nodeIdMapping[conn.source_node_id],\n  target_node_id: nodeIdMapping[conn.target_node_id]\n}));\n\n// Prepare database operations\nconst dbOperations = {\n  // Policy table insert\n  policy: {\n    id: policyId,\n    name: canvasData.policy.name,\n    description: canvasData.policy.description,\n    created_at: new Date().toISOString()\n  },\n  \n  // Rules table inserts with dual expressions\n  rules: rulesData.rules.map((rule, index) => ({\n    id: `rule_${timestamp}_${index}`,\n    name: rule.rule_name,\n    pass_expression: rule.pass_expression || null,\n    fail_expression: rule.fail_expression || null,\n    description: rule.description,\n    is_active: true,\n    created_at: new Date().toISOString()\n  })),\n  \n  // Policy nodes table inserts with dual expressions\n  policy_nodes: processedNodes.map(node => {\n    // Handle result_type mapping for end nodes\n    let resultType = null;\n    if (node.type === 'end' && node.data) {\n      resultType = node.data.result_type || node.data['result-type'] || null;\n    }\n    \n    // For rule nodes, get pass/fail expressions\n    let passExpression = null;\n    let failExpression = null;\n    if (node.type === 'rule') {\n      passExpression = node.data.passExpression || node.data.pass_expression || node.data.expression || null;\n      failExpression = node.data.failExpression || node.data.fail_expression || null;\n    }\n    \n    return {\n      policy_id: policyId,\n      node_id: node.id,\n      node_type: node.type,\n      name: node.data.label,\n      pass_expression: passExpression,\n      fail_expression: failExpression,\n      position_x: node.position.x,\n      position_y: node.position.y,\n      rule_id: node.type === 'rule' ? (ruleIdMapping[node.id] || null) : null,\n      result_type: resultType,\n      created_at: new Date().toISOString()\n    };\n  }),\n  \n  // Policy connections table inserts\n  policy_connections: processedConnections.map(conn => ({\n    policy_id: policyId,\n    connection_id: conn.connection_id,\n    source_node_id: conn.source_node_id,\n    target_node_id: conn.target_node_id,\n    source_handle: conn.source_handle,\n    animated: conn.animated,\n    stroke_color: conn.stroke_color,\n    stroke_width: conn.stroke_width,\n    created_at: new Date().toISOString()\n  })),\n  \n  // Rule attributes linking (for rules table)\n  rule_attributes: []\n};\n\n// Process rule attributes for linking table\nrulesData.rules.forEach((rule, ruleIndex) => {\n  if (rule.attributes_used && rule.attributes_used.length > 0) {\n    rule.attributes_used.forEach(attr => {\n      dbOperations.rule_attributes.push({\n        rule_id: `rule_${timestamp}_${ruleIndex}`,\n        category_name: attr.category,\n        attribute_name: attr.attribute\n      });\n    });\n  }\n});\n\n// Prepare response data for frontend with dual expressions\nconst responseData = {\n  message: `Policy \"${canvasData.policy.name}\" created successfully with ${rulesData.rules.length} rules!`,\n  display_status: 3,\n  step_status: 0,\n  canvas_action: {\n    type: \"create_policy\",\n    policy_id: policyId,\n    nodes: processedNodes.map(node => ({\n      ...node,\n      data: {\n        ...node.data,\n        // Ensure consistent property naming for frontend\n        passExpression: node.type === 'rule' ? (node.data.passExpression || node.data.pass_expression || node.data.expression || null) : undefined,\n        failExpression: node.type === 'rule' ? (node.data.failExpression || node.data.fail_expression || null) : undefined,\n        result_type: node.type === 'end' ? (node.data.result_type || node.data['result-type'] || null) : undefined\n      }\n    })),\n    connections: processedConnections,\n    animation: {\n      type: \"cascade_from_top\",\n      duration: 1200,\n      delay_between_nodes: 200\n    }\n  }\n};\n\nreturn {\n  db_operations: dbOperations,\n  response_data: responseData,\n  debug_info: {\n    total_nodes: processedNodes.length,\n    total_connections: processedConnections.length,\n    total_rules: rulesData.rules.length,\n    policy_id: policyId\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4420,
+        2720
+      ],
+      "id": "e01271cf-6abb-44d9-bb09-e9624d87eca1",
+      "name": "Code5"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Generate complete SQL with dual expressions support and policy_id linking\nconst data = $input.item.json.db_operations;\n\nfunction escapeSql(str) {\n  if (!str) return 'NULL';\n  return \"'\" + str.replace(/'/g, \"''\") + \"'\";\n}\n\n// Build SQL with proper sequential execution\nlet sql = `\n-- Step 1: Insert Policy\nINSERT INTO policies (name, description, created_at)\nVALUES (${escapeSql(data.policy.name)}, ${escapeSql(data.policy.description)}, CURRENT_TIMESTAMP);\n\n-- Step 2: Insert Rules with dual expressions and policy_id\n`;\n\n// Insert all rules with pass/fail expressions and policy_id (avoid duplicates)\nconst insertedExpressionPairs = new Set();\ndata.rules.forEach((rule, index) => {\n  const expressionKey = `${rule.pass_expression}|${rule.fail_expression}`;\n  if (!insertedExpressionPairs.has(expressionKey)) {\n    insertedExpressionPairs.add(expressionKey);\n    sql += `\nINSERT INTO rules (name, pass_expression, fail_expression, description, is_active, policy_id, created_at)\nVALUES (\n  ${escapeSql(rule.name)}, \n  ${escapeSql(rule.pass_expression)}, \n  ${escapeSql(rule.fail_expression)}, \n  ${escapeSql(rule.description)}, \n  ${rule.is_active}, \n  (SELECT id FROM policies WHERE name = ${escapeSql(data.policy.name)} ORDER BY created_at DESC LIMIT 1),\n  CURRENT_TIMESTAMP\n);\n`;\n  }\n});\n\n// Step 3: Insert Policy Nodes with dual expressions\nsql += `\n-- Step 3: Insert Policy Nodes with dual expressions\n`;\n\ndata.policy_nodes.forEach((node, index) => {\n  let ruleIdQuery = 'NULL';\n  if (node.node_type === 'rule' && (node.pass_expression || node.fail_expression)) {\n    // Match rule by pass_expression, fail_expression AND policy_id\n    ruleIdQuery = `(SELECT id FROM rules WHERE pass_expression = ${escapeSql(node.pass_expression)} AND fail_expression = ${escapeSql(node.fail_expression)} AND policy_id = (SELECT id FROM policies WHERE name = ${escapeSql(data.policy.name)} ORDER BY created_at DESC LIMIT 1) ORDER BY created_at DESC LIMIT 1)`;\n  }\n  \n  sql += `\nINSERT INTO policy_nodes (policy_id, node_id, node_type, name, pass_expression, fail_expression, position_x, position_y, rule_id, result_type, created_at)\nVALUES (\n  (SELECT id FROM policies WHERE name = ${escapeSql(data.policy.name)} ORDER BY created_at DESC LIMIT 1), \n  ${escapeSql(node.node_id)}, \n  ${escapeSql(node.node_type)}, \n  ${escapeSql(node.name)}, \n  ${escapeSql(node.pass_expression)}, \n  ${escapeSql(node.fail_expression)}, \n  ${node.position_x}, \n  ${node.position_y}, \n  ${ruleIdQuery}, \n  ${node.result_type ? escapeSql(node.result_type) : 'NULL'}, \n  CURRENT_TIMESTAMP\n);\n`;\n});\n\n// Step 4: Insert Policy Connections\nsql += `\n-- Step 4: Insert Policy Connections\n`;\n\ndata.policy_connections.forEach((conn, index) => {\n  sql += `\nINSERT INTO policy_connections (policy_id, connection_id, source_node_id, target_node_id, source_handle, animated, stroke_color, stroke_width, created_at)\nVALUES (\n  (SELECT id FROM policies WHERE name = ${escapeSql(data.policy.name)} ORDER BY created_at DESC LIMIT 1), \n  ${escapeSql(conn.connection_id)}, \n  ${escapeSql(conn.source_node_id)}, \n  ${escapeSql(conn.target_node_id)}, \n  ${escapeSql(conn.source_handle)}, \n  ${conn.animated}, \n  ${escapeSql(conn.stroke_color)}, \n  ${conn.stroke_width}, \n  CURRENT_TIMESTAMP\n);\n`;\n});\n\n// Step 5: Insert Rule Attributes with policy_id (with duplicate prevention)\nsql += `\n-- Step 5: Insert Rule Attributes with policy_id\n`;\n\nconst insertedRuleAttributes = new Set();\n\ndata.rule_attributes.forEach((ruleAttr, index) => {\n  const originalRule = data.rules.find(r => r.id === ruleAttr.rule_id);\n  if (originalRule) {\n    const uniqueKey = `${originalRule.pass_expression}|${originalRule.fail_expression}|${ruleAttr.category_name}|${ruleAttr.attribute_name}`;\n    \n    if (!insertedRuleAttributes.has(uniqueKey)) {\n      insertedRuleAttributes.add(uniqueKey);\n      \n      sql += `\nINSERT INTO rule_attributes (rule_id, attribute_id, policy_id)\nSELECT \n  (SELECT id FROM rules WHERE pass_expression = ${escapeSql(originalRule.pass_expression)} AND fail_expression = ${escapeSql(originalRule.fail_expression)} AND policy_id = (SELECT id FROM policies WHERE name = ${escapeSql(data.policy.name)} ORDER BY created_at DESC LIMIT 1) ORDER BY created_at DESC LIMIT 1), \n  a.id,\n  (SELECT id FROM policies WHERE name = ${escapeSql(data.policy.name)} ORDER BY created_at DESC LIMIT 1)\nFROM attributes a\nJOIN categories c ON a.category_id = c.id\nWHERE c.name = ${escapeSql(ruleAttr.category_name)} AND a.name = ${escapeSql(ruleAttr.attribute_name)}\nAND NOT EXISTS (\n  SELECT 1 FROM rule_attributes ra2 \n  WHERE ra2.rule_id = (SELECT id FROM rules WHERE pass_expression = ${escapeSql(originalRule.pass_expression)} AND fail_expression = ${escapeSql(originalRule.fail_expression)} AND policy_id = (SELECT id FROM policies WHERE name = ${escapeSql(data.policy.name)} ORDER BY created_at DESC LIMIT 1) ORDER BY created_at DESC LIMIT 1)\n  AND ra2.attribute_id = a.id\n);\n`;\n    }\n  }\n});\n\n// Step 6: Final verification query\nsql += `\n-- Step 6: Return created policy information for verification\nSELECT \n  p.id as policy_id, \n  p.name as policy_name,\n  COUNT(DISTINCT r.id) as rules_created,\n  COUNT(DISTINCT pn.id) as nodes_created,\n  COUNT(DISTINCT pc.id) as connections_created,\n  COUNT(DISTINCT ra.rule_id) as rule_attributes_created\nFROM policies p\nLEFT JOIN rules r ON r.policy_id = p.id\nLEFT JOIN policy_nodes pn ON pn.policy_id = p.id\nLEFT JOIN policy_connections pc ON pc.policy_id = p.id\nLEFT JOIN rule_attributes ra ON ra.policy_id = p.id\nWHERE p.name = ${escapeSql(data.policy.name)}\nGROUP BY p.id, p.name\nORDER BY p.created_at DESC\nLIMIT 1;\n`;\n\n// Return the complete SQL and response data\nreturn {\n  sql_query: sql,\n  response_data: $input.item.json.response_data,\n  debug_info: {\n    ...$input.item.json.debug_info,\n    sql_approach: \"Sequential with dual expressions, policy_id linking, and duplicate prevention\",\n    total_rules: data.rules.length,\n    unique_rules: insertedExpressionPairs.size,\n    total_nodes: data.policy_nodes.length,\n    total_connections: data.policy_connections.length,\n    total_rule_attributes: data.rule_attributes.length,\n    unique_rule_attributes: insertedRuleAttributes.size\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4700,
+        2720
+      ],
+      "id": "aea242c2-ef0e-4ae4-899b-14e752ff73d7",
+      "name": "Code6"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "{{ $json.sql_query }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        4980,
+        2720
+      ],
+      "id": "4614b9f6-e3ca-4e16-ab13-24118f061f18",
+      "name": "Postgres12",
+      "credentials": {
+        "postgres": {
+          "id": "0q4I2JKGTIUgViTh",
+          "name": "postgres db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a Business Rule Engine expert. Your task is to analyze a policy request and generate ALL the individual rules needed for that policy with DUAL CONDITIONS (Pass/Fail paths).\n\n**AVAILABLE SCHEMA:**\n{{ $json.schema_string }}\n\n**USER REQUEST:**\n{{ $('Edit Fields').first().json.Message }}\n\nGenerate a comprehensive set of rules for this policy. Think step by step:\n1. What conditions need to be checked?\n2. What are the decision points?\n3. What rules would a business analyst create?\n4. For each rule, define BOTH pass and fail conditions\n\nYou MUST use ONLY the attributes provided in the schema below. Do not invent new ones.\nThe valid operators are: ==, !=, >, <, >=, <=, AND, OR, (, ).\n\n**DUAL CONDITION RULES:**\n- pass_expression: Condition that must be TRUE for the Pass path\n- fail_expression: Condition that must be TRUE for the Fail path\n- If both are FALSE, the \"Not Sure\" path is taken\n\n**OUTPUT FORMAT (JSON ONLY):**\n{\n  \"policy_name\": \"string (max 50 chars)\",\n  \"policy_description\": \"string\",\n  \"rules\": [\n    {\n      \"rule_name\": \"string (max 30 chars)\",\n      \"pass_expression\": \"string (using [Category.Attribute] format)\",\n      \"fail_expression\": \"string (using [Category.Attribute] format)\",\n      \"description\": \"string\",\n      \"rule_type\": \"condition|decision|validation\",\n      \"attributes_used\": [\n        {\"category\": \"string\", \"attribute\": \"string\"}\n      ]\n    }\n  ]\n}\n\n**EXAMPLE:**\nFor \"Create a policy for low risk customers\":\n{\n  \"policy_name\": \"Low Risk Customer Policy\",\n  \"policy_description\": \"Identifies customers with low risk profile\",\n  \"rules\": [\n    {\n      \"rule_name\": \"Credit Score Check\",\n      \"pass_expression\": \"[Bureau.Credit Score] >= 720\",\n      \"fail_expression\": \"[Bureau.Credit Score] < 600\",\n      \"description\": \"Excellent credit passes, poor credit fails, middle range is not sure\",\n      \"rule_type\": \"condition\",\n      \"attributes_used\": [{\"category\": \"Bureau\", \"attribute\": \"Credit Score\"}]\n    },\n    {\n      \"rule_name\": \"Income Verification\",\n      \"pass_expression\": \"[Applicant.Annual Income] >= 75000\",\n      \"fail_expression\": \"[Applicant.Annual Income] < 30000\",\n      \"description\": \"High income passes, low income fails\",\n      \"rule_type\": \"condition\", \n      \"attributes_used\": [{\"category\": \"Applicant\", \"attribute\": \"Annual Income\"}]\n    },\n    {\n      \"rule_name\": \"Debt Ratio Check\",\n      \"pass_expression\": \"[Financial.Debt To Income] <= 0.3\",\n      \"fail_expression\": \"[Financial.Debt To Income] > 0.5\",\n      \"description\": \"Low debt passes, high debt fails\",\n      \"rule_type\": \"condition\",\n      \"attributes_used\": [{\"category\": \"Financial\", \"attribute\": \"Debt To Income\"}]\n    }\n  ]\n}\n\n**IMPORTANT:**\n- Create pass/fail expressions, whereever necessary, keep the gap for Not Sure options, but try to make rules such that they will either pass or fail.\n- Use logical thresholds that make business sense\n- Ensure expressions use ONLY attributes from the provided schema\n- Generate 3-6 relevant rules\n- If the user explicitely tells you in the query to generate the number of rules, then onlg generate that number of rules ok.\n- Make sure if you are creating a rule with a boolean result, it will be True and False, and do not put it in double quotes. Do not make : \n\n  Applicant.Has Bankrupty == \"False\", Make ---> Applicant.Has Bankruptcy == False ok.\n\nOutput ONLY valid JSON, no additional text.\n",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [
+        3280,
+        2720
+      ],
+      "id": "e2ff2051-ddad-4565-b85e-652e1be79fe7",
+      "name": "Rule Generator"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an expert Canvas Layout Designer for Business Rule Engines. Your task is to create a sophisticated policy canvas with proper rule flow logic using DUAL-CONDITION rules.\n\nPolicy Name : {{ $json.policy_name }}\nPolicy Description: {{ $json.policy_description }}\n\n**RULES DATA:**\n{{ JSON.stringify($json.rules, null, 2) }}\n\n------------------------------------------------------------------------\n\n**DUAL-CONDITION RULE SYSTEM:**\nEach rule now has TWO expressions:\n- passExpression: Condition for the PASS path (green) - when TRUE, takes pass route\n- failExpression: Condition for the FAIL path (red) - when TRUE, takes fail route\n- NOT SURE path (blue): When BOTH expressions are FALSE, takes not-sure route\n\n**CANVAS DESIGN PRINCIPLES:**\n1. Each RULE node has 3 output handles: \"pass\", \"fail\", \"not-sure\"\n2. Rules can connect to other rules OR end nodes\n3. Complex decision trees with multiple paths\n4. Proper spacing and visual hierarchy\n5. Logical flow from start → rules → end states\n\n**NODE TYPES & HANDLES:**\n- START node: 1 output handle (\"default\")\n- RULE node: 3 output handles (\"pass\", \"fail\", \"not-sure\") \n- END node: 1 input handle (\"default\")\n\n**LAYOUT STRATEGY:**\n- Start at (100, 100)\n- Primary rule path: vertical flow with 600px spacing\n- Secondary paths: branch horizontally with 800px spacing\n- End nodes: spread at bottom level\n\n**OUTPUT FORMAT (JSON ONLY):**\n{\n  \"policy\": {\n    \"name\": \"string\",\n    \"description\": \"string\"\n  },\n  \"canvas\": {\n    \"nodes\": [\n      {\n        \"id\": \"string\",\n        \"type\": \"start|rule|end\",\n        \"position\": {\"x\": number, \"y\": number},\n        \"data\": {\n          \"label\": \"string\",\n          \"passExpression\": \"string (for rule nodes only)\",\n          \"failExpression\": \"string (for rule nodes only)\",\n          \"result-type\": \"eligible|not-eligible|null (for end nodes only)\",\n          \"category\": \"string (for rule nodes)\",\n          \"ruleId\": \"string (for rule nodes)\"\n        }\n      }\n    ],\n    \"connections\": [\n      {\n        \"connection_id\": \"string (unique)\",\n        \"source_node_id\": \"string\",\n        \"target_node_id\": \"string\",\n        \"source_handle\": \"pass|fail|not-sure|default\",\n        \"animated\": true,\n        \"stroke_color\": \"#10b981|#ef4444|#3b82f6|#6b7280\",\n        \"stroke_width\": 2\n      }\n    ]\n  }\n}\n\n**EXAMPLE COMPLEX LAYOUT:**\nFor a 6-rule low risk policy:\n\n                [START]\n                   ↓ (default)\n          [Rule 1: Credit Score Check]\n       ↓(pass)        ↓(fail)         ↓(not-sure)\n[Rule 2: No Bankruptcy]  [REJECTED]    [REVIEW]\n  ↓(pass)    ↓(fail)\n[Rule 3]    [REJECTED]\n\n**POSITIONING RULES:**\n- Start: (100, 100)\n- Rule 1: (600, 50) \n- Rule 2: (600, 800)\n- Rule 3: (300, 1100)\n- Rule 4: (900, 1100)\n- Rule 5: (300, 1400)\n- Rule 6: (900, 1400)\n- End (Eligible): (600, 1700)\n- End (Not Eligible): (1200, 800)\n- End (Review/Not Sure): (1200, 500)\n\n**CONNECTION COLORS:**\n- pass: \"#10b981\" (green)\n- fail: \"#ef4444\" (red)  \n- not-sure: \"#3b82f6\" (blue)\n- default: \"#6b7280\" (gray)\n\n**DECISION LOGIC:**\n- Critical rules (credit, bankruptcy) → fail goes to REJECTED\n- Secondary rules → fail can go to other rules or REVIEW\n- All pass paths eventually lead to END (eligible) but can go through multiple rules\n- not-sure paths typically go to another rule or END (review/not-eligible)\n\n------------------------------------------------------------------------\n\nCreate a sophisticated canvas layout with proper rule flow logic. Make it visually appealing and logically sound.\n\n\n**Example Expected Output Structure Format**: \n\n{\n  \"policy\": {\n    \"name\": \"Low Risk Customer Profile Policy\",\n    \"description\": \"Comprehensive risk assessment policy with dual-condition rules\"\n  },\n  \"canvas\": {\n    \"nodes\": [\n      {\n        \"id\": \"start_1\",\n        \"type\": \"start\", \n        \"position\": {\"x\": 100, \"y\": 100},\n        \"data\": {\"label\": \"Start Assessment\"}\n      },\n      {\n        \"id\": \"rule_credit_score\",\n        \"type\": \"rule\",\n        \"position\": {\"x\": 600, \"y\": 500},\n        \"data\": {\n          \"label\": \"Credit Score Check\",\n          \"passExpression\": \"[Bureau.Credit Score] >= 720\",\n          \"failExpression\": \"[Bureau.Credit Score] < 600\",\n          \"category\": \"Critical Assessment\",\n          \"ruleId\": \"rule_1\"\n        }\n      },\n      {\n        \"id\": \"rule_bankruptcy\",\n        \"type\": \"rule\", \n        \"position\": {\"x\": 600, \"y\": 800},\n        \"data\": {\n          \"label\": \"No Bankruptcy\",\n          \"passExpression\": \"[Bureau.Has Bankruptcy] == False\",\n          \"failExpression\": \"[Bureau.Has Bankruptcy] == True\",\n          \"category\": \"Critical Assessment\",\n          \"ruleId\": \"rule_2\"\n        }\n      },\n      {\n        \"id\": \"rule_income\",\n        \"type\": \"rule\",\n        \"position\": {\"x\": 600, \"y\": 1100},\n        \"data\": {\n          \"label\": \"Income Verification\",\n          \"passExpression\": \"[Applicant.Annual Income] >= 75000\",\n          \"failExpression\": \"[Applicant.Annual Income] < 30000\",\n          \"category\": \"Financial Assessment\",\n          \"ruleId\": \"rule_3\"\n        }\n      },\n      {\n        \"id\": \"end_approved\",\n        \"type\": \"end\",\n        \"position\": {\"x\": 600, \"y\": 1700},\n        \"data\": {\n          \"label\": \"Approved\",\n          \"result-type\": \"eligible\"\n        }\n      },\n      {\n        \"id\": \"end_rejected\", \n        \"type\": \"end\",\n        \"position\": {\"x\": 1200, \"y\": 800},\n        \"data\": {\n          \"label\": \"Rejected\",\n          \"result-type\": \"not-eligible\"\n        }\n      },\n      {\n        \"id\": \"end_review\",\n        \"type\": \"end\",\n        \"position\": {\"x\": 1200, \"y\": 500}, \n        \"data\": {\n          \"label\": \"Manual Review\",\n          \"result-type\": \"null\"\n        }\n      }\n    ],\n    \"connections\": [\n      {\n        \"connection_id\": \"conn_start_to_credit\",\n        \"source_node_id\": \"start_1\",\n        \"target_node_id\": \"rule_credit_score\", \n        \"source_handle\": \"default\",\n        \"animated\": true,\n        \"stroke_color\": \"#6b7280\",\n        \"stroke_width\": 2\n      },\n      {\n        \"connection_id\": \"conn_credit_pass\",\n        \"source_node_id\": \"rule_credit_score\",\n        \"target_node_id\": \"rule_bankruptcy\",\n        \"source_handle\": \"pass\", \n        \"animated\": true,\n        \"stroke_color\": \"#10b981\",\n        \"stroke_width\": 2\n      },\n      {\n        \"connection_id\": \"conn_credit_fail\",\n        \"source_node_id\": \"rule_credit_score\",\n        \"target_node_id\": \"end_rejected\",\n        \"source_handle\": \"fail\",\n        \"animated\": true, \n        \"stroke_color\": \"#ef4444\",\n        \"stroke_width\": 2\n      },\n      {\n        \"connection_id\": \"conn_credit_not_sure\",\n        \"source_node_id\": \"rule_credit_score\", \n        \"target_node_id\": \"end_review\",\n        \"source_handle\": \"not-sure\",\n        \"animated\": true,\n        \"stroke_color\": \"#3b82f6\",\n        \"stroke_width\": 2\n      },\n      {\n        \"connection_id\": \"conn_bankruptcy_pass\",\n        \"source_node_id\": \"rule_bankruptcy\",\n        \"target_node_id\": \"rule_income\",\n        \"source_handle\": \"pass\",\n        \"animated\": true,\n        \"stroke_color\": \"#10b981\",\n        \"stroke_width\": 2\n      },\n      {\n        \"connection_id\": \"conn_bankruptcy_fail\",\n        \"source_node_id\": \"rule_bankruptcy\",\n        \"target_node_id\": \"end_rejected\",\n        \"source_handle\": \"fail\",\n        \"animated\": true,\n        \"stroke_color\": \"#ef4444\",\n        \"stroke_width\": 2\n      },\n      {\n        \"connection_id\": \"conn_bankruptcy_not_sure\",\n        \"source_node_id\": \"rule_bankruptcy\",\n        \"target_node_id\": \"end_review\",\n        \"source_handle\": \"not-sure\",\n        \"animated\": true,\n        \"stroke_color\": \"#3b82f6\",\n        \"stroke_width\": 2\n      },\n      {\n        \"connection_id\": \"conn_income_pass\",\n        \"source_node_id\": \"rule_income\",\n        \"target_node_id\": \"end_approved\",\n        \"source_handle\": \"pass\",\n        \"animated\": true,\n        \"stroke_color\": \"#10b981\",\n        \"stroke_width\": 2\n      },\n      {\n        \"connection_id\": \"conn_income_fail\",\n        \"source_node_id\": \"rule_income\",\n        \"target_node_id\": \"end_rejected\",\n        \"source_handle\": \"fail\",\n        \"animated\": true,\n        \"stroke_color\": \"#ef4444\",\n        \"stroke_width\": 2\n      },\n      {\n        \"connection_id\": \"conn_income_not_sure\",\n        \"source_node_id\": \"rule_income\",\n        \"target_node_id\": \"end_review\",\n        \"source_handle\": \"not-sure\",\n        \"animated\": true,\n        \"stroke_color\": \"#3b82f6\",\n        \"stroke_width\": 2\n      }\n    ]\n  }\n}\n\n**IMPORTANT NOTES:**\n1. Use passExpression and failExpression (NOT just \"expression\")\n2. Each rule node MUST have both passExpression and failExpression\n3. Map ruleId to match the rules from the input data (rule_1, rule_2, etc.)\n4. Create logical flow where pass paths continue evaluation, fail paths reject, and not-sure paths go to review\n5. Ensure all nodes are properly connected with appropriate handle types\n6. Use correct color codes for connection types\n7. Make sure the start node is connected to the first node.\n8. Also, if a rule can only have pass and fail conditions, and will never go to the not sure path, then no need to connect the not-sure path to any other node.\n\nOutput ONLY valid JSON, no additional text or markdown.\n",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [
+        4000,
+        2720
+      ],
+      "id": "782c36fa-18c4-478c-ab47-bff4792eb865",
+      "name": "Canvas Schema"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Code Node: Extract Policy Info for V2\nconst policyData = $('Code5').first().json.db_operations;\nconst canvasData = $('Code5').first().json.response_data.canvas_action;\n\n// Extract end nodes\nconst endNodes = canvasData.nodes\n  .filter(node => node.type === 'end')\n  .map(node => ({\n    node_id: node.id,\n    node_name: node.data.label,\n    result_type: node.data.result_type\n  }));\n\n// Extract rule nodes\nconst ruleNodes = canvasData.nodes\n  .filter(node => node.type === 'rule')\n  .map(node => ({\n    node_id: node.id,\n    node_name: node.data.label,\n    pass_expression: node.data.passExpression,\n    fail_expression: node.data.failExpression\n  }));\n\nreturn {\n  policy_id: policyData.policy.id,\n  policy_name: policyData.policy.name,\n  end_nodes: endNodes,\n  rule_nodes: ruleNodes\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5820,
+        2720
+      ],
+      "id": "0161192d-bb5a-4b5f-b2cc-f25af4439f94",
+      "name": "Extract Policy Info"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an Output Configuration expert for Business Rule Engines with path-based execution.\n\n**POLICY CONTEXT:**\nPolicy Name: {{ $json.policy_name }}\nPolicy ID: {{ $json.policy_id }}\n\n**RULE NODES:**\n{{ JSON.stringify($json.rule_nodes, null, 2) }}\n\n**END NODES:**\n{{ JSON.stringify($json.end_nodes, null, 2) }}\n\n**YOUR TASK:**\nGenerate intelligent output configurations based on EXECUTION PATHS (combinations of rule results).\n\n**PATH-BASED CONFIGURATION:**\nInstead of single connections, define outputs based on combinations:\n- execution_path: {\"rule_1\": \"pass\", \"rule_2\": \"fail\", \"rule_3\": \"not-sure\"}\n- Each rule can be: \"pass\", \"fail\", \"not-sure\", or omitted (means \"any\")\n\n**BUSINESS LOGIC EXAMPLES:**\n\n1. **Tiered Approval:**\n   - All rules pass → Best terms (18%, 1 year)\n   - Most pass → Standard terms (14%, 2 years)\n   - Mixed results → Conditional terms (12%, 2.5 years)\n\n2. **Risk-Based:**\n   - High risk indicators → Reject\n   - Medium risk → Manual review\n   - Low risk → Auto-approve\n\n3. **Partial Paths:**\n   - Only specify critical rules\n   - Omitted rules = \"any result is acceptable\"\n\n**OUTPUT FORMAT (JSON ONLY):**\n{\n  \"output_configurations\": [\n    {\n      \"node_id\": \"string\",\n      \"node_name\": \"string\",\n      \"outputs\": [\n        {\n          \"output_name\": \"string\",\n          \"output_type\": \"static|dynamic\",\n          \"output_value\": \"string or JSON string\",\n          \"priority\": number (1 = highest),\n          \"execution_path\": {\n            \"rule_node_id_1\": \"pass|fail|not-sure\",\n            \"rule_node_id_2\": \"pass|fail|not-sure\"\n          },\n          \"description\": \"string\"\n        }\n      ]\n    }\n  ]\n}\n\n**EXAMPLE OUTPUT:**\n{\n  \"output_configurations\": [\n    {\n      \"node_id\": \"end_approved\",\n      \"node_name\": \"Approved\",\n      \"outputs\": [\n        {\n          \"output_name\": \"Best Approval Terms\",\n          \"output_type\": \"static\",\n          \"output_value\": \"{\\\"interest_rate\\\": \\\"18%\\\", \\\"loan_term\\\": \\\"1 year\\\", \\\"approval_amount\\\": \\\"full\\\"}\",\n          \"priority\": 1,\n          \"execution_path\": {\n            \"rule_credit_score\": \"pass\",\n            \"rule_income_check\": \"pass\",\n            \"rule_employment\": \"pass\"\n          },\n          \"description\": \"All checks passed - premium terms\"\n        },\n        {\n          \"output_name\": \"Standard Approval Terms\",\n          \"output_type\": \"static\",\n          \"output_value\": \"{\\\"interest_rate\\\": \\\"14%\\\", \\\"loan_term\\\": \\\"2 years\\\", \\\"approval_amount\\\": \\\"80%\\\"}\",\n          \"priority\": 2,\n          \"execution_path\": {\n            \"rule_credit_score\": \"pass\",\n            \"rule_income_check\": \"pass\",\n            \"rule_employment\": \"fail\"\n          },\n          \"description\": \"Good credit and income, employment issue\"\n        },\n        {\n          \"output_name\": \"Conditional Approval\",\n          \"output_type\": \"static\",\n          \"output_value\": \"{\\\"interest_rate\\\": \\\"12%\\\", \\\"loan_term\\\": \\\"2.5 years\\\", \\\"approval_amount\\\": \\\"50%\\\"}\",\n          \"priority\": 3,\n          \"execution_path\": {\n            \"rule_credit_score\": \"fail\",\n            \"rule_income_check\": \"not-sure\",\n            \"rule_employment\": \"fail\"\n          },\n          \"description\": \"High risk - restricted terms\"\n        },\n        {\n          \"output_name\": \"Income-Based Approval\",\n          \"output_type\": \"dynamic\",\n          \"output_value\": \"[Applicant.Annual Income] * 0.1\",\n          \"priority\": 4,\n          \"execution_path\": {\n            \"rule_credit_score\": \"pass\"\n          },\n          \"description\": \"Good credit, calculate based on income\"\n        }\n      ]\n    },\n    {\n      \"node_id\": \"end_rejected\",\n      \"node_name\": \"Rejected\",\n      \"outputs\": [\n        {\n          \"output_name\": \"Credit Score Rejection\",\n          \"output_type\": \"static\",\n          \"output_value\": \"REJECTED_LOW_CREDIT_SCORE\",\n          \"priority\": 1,\n          \"execution_path\": {\n            \"rule_credit_score\": \"fail\"\n          },\n          \"description\": \"Failed credit check\"\n        },\n        {\n          \"output_name\": \"Income Rejection\",\n          \"output_type\": \"static\",\n          \"output_value\": \"REJECTED_INSUFFICIENT_INCOME\",\n          \"priority\": 2,\n          \"execution_path\": {\n            \"rule_income_check\": \"fail\"\n          },\n          \"description\": \"Failed income verification\"\n        }\n      ]\n    },\n    {\n      \"node_id\": \"end_review\",\n      \"node_name\": \"Manual Review\",\n      \"outputs\": [\n        {\n          \"output_name\": \"Complex Case Review\",\n          \"output_type\": \"static\",\n          \"output_value\": \"MANUAL_REVIEW_REQUIRED\",\n          \"priority\": 1,\n          \"execution_path\": {\n            \"rule_credit_score\": \"not-sure\",\n            \"rule_income_check\": \"not-sure\"\n          },\n          \"description\": \"Multiple inconclusive results\"\n        }\n      ]\n    }\n  ]\n}\n\n**GUIDELINES:**\n1. Create 1-2 outputs per end node\n2. Use priority to order from most specific to most general\n3. For \"Approved\" nodes: Create tiered outputs (best/standard/conditional)\n4. For \"Rejected\" nodes: Create specific rejection reasons\n5. For \"Review\" nodes: Explain why manual review is needed\n6. Use partial paths when only certain rules matter\n7. Make output values business-friendly (JSON for complex data)\n8. Add clear descriptions\n\nOutput ONLY valid JSON, no additional text.",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [
+        6140,
+        2720
+      ],
+      "id": "c2e5858e-49c3-4ec0-a840-e8bd5b402038",
+      "name": "Output Config Generator"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-pro",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        6080,
+        2980
+      ],
+      "id": "a38ee759-8b5f-4b7d-abf7-6a6076203d57",
+      "name": "Google Gemini Chat Model7",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "f3FBLMMqVlDRgcVU",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "{{ $json.sql_query }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        7120,
+        2720
+      ],
+      "id": "ac422965-a324-4a9b-90da-63d6b72f03a6",
+      "name": "Postgres13",
+      "credentials": {
+        "postgres": {
+          "id": "0q4I2JKGTIUgViTh",
+          "name": "postgres db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Code Node: Generate Output SQL V2 (Path-Based)\nconst data = $input.item.json;\n\nfunction escapeSql(str) {\n  if (!str) return 'NULL';\n  return \"'\" + str.replace(/'/g, \"''\") + \"'\";\n}\n\nlet sql = `\n-- ============================================\n-- OUTPUT CONFIGURATIONS V2 (PATH-BASED)\n-- Policy: ${data.policy_name}\n-- Policy ID: ${data.policy_id}\n-- ============================================\n-- Total End Nodes: ${data.statistics.total_end_nodes}\n-- Total Outputs: ${data.statistics.total_outputs}\n-- Total Path Entries: ${data.statistics.total_path_entries}\n-- ============================================\n\n`;\n\n// Process each end node's output configurations\ndata.output_configurations.forEach((nodeConfig, nodeIndex) => {\n  sql += `\\n-- ============================================\\n`;\n  sql += `-- Outputs for End Node: ${nodeConfig.node_name}\\n`;\n  sql += `-- Node ID: ${nodeConfig.node_id}\\n`;\n  sql += `-- Total Outputs: ${nodeConfig.outputs.length}\\n`;\n  sql += `-- ============================================\\n\\n`;\n  \n  nodeConfig.outputs.forEach((output, outputIndex) => {\n    // Escape the execution_path JSON\n    const executionPathJson = JSON.stringify(output.execution_path);\n    \n    sql += `-- Output ${outputIndex + 1}: ${output.output_name}\\n`;\n    sql += `-- Priority: ${output.priority}\\n`;\n    sql += `-- Path: ${executionPathJson}\\n`;\n    sql += `INSERT INTO output_configurations (\\n`;\n    sql += `  policy_id,\\n`;\n    sql += `  node_id,\\n`;\n    sql += `  output_name,\\n`;\n    sql += `  output_type,\\n`;\n    sql += `  output_value,\\n`;\n    sql += `  priority,\\n`;\n    sql += `  execution_path,\\n`;\n    sql += `  description,\\n`;\n    sql += `  created_at\\n`;\n    sql += `) VALUES (\\n`;\n    sql += `  (SELECT id FROM policies WHERE name = ${escapeSql(data.policy_name)} ORDER BY created_at DESC LIMIT 1),\\n`;\n    sql += `  ${escapeSql(nodeConfig.node_id)},\\n`;\n    sql += `  ${escapeSql(output.output_name)},\\n`;\n    sql += `  ${escapeSql(output.output_type)},\\n`;\n    sql += `  ${escapeSql(output.output_value)},\\n`;\n    sql += `  ${output.priority},\\n`;\n    sql += `  '${executionPathJson.replace(/'/g, \"''\")}'::jsonb,\\n`;\n    sql += `  ${escapeSql(output.description || '')},\\n`;\n    sql += `  CURRENT_TIMESTAMP\\n`;\n    sql += `);\\n\\n`;\n  });\n});\n\n// Add verification query\nsql += `\\n-- ============================================\\n`;\nsql += `-- VERIFICATION QUERY\\n`;\nsql += `-- ============================================\\n`;\nsql += `SELECT \\n`;\nsql += `  oc.node_id,\\n`;\nsql += `  oc.output_name,\\n`;\nsql += `  oc.output_type,\\n`;\nsql += `  oc.priority,\\n`;\nsql += `  oc.execution_path,\\n`;\nsql += `  oc.description\\n`;\nsql += `FROM output_configurations oc\\n`;\nsql += `WHERE oc.policy_id = (SELECT id FROM policies WHERE name = ${escapeSql(data.policy_name)} ORDER BY created_at DESC LIMIT 1)\\n`;\nsql += `ORDER BY oc.node_id, oc.priority;\\n`;\n\nreturn {\n  sql_query: sql,\n  policy_id: data.policy_id,\n  policy_name: data.policy_name,\n  statistics: data.statistics,\n  debug_info: {\n    total_sql_statements: data.statistics.total_outputs,\n    approach: \"Path-based with JSONB execution_path\"\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6860,
+        2720
+      ],
+      "id": "fb1fc973-bac2-40dc-9e9a-2e061e917bff",
+      "name": "Code8"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Code Node: Parse Output Config JSON V2\nconst inputData = $input.item.json;\nlet rawText;\n\n// Handle different possible structures\nif (inputData.output) {\n  rawText = inputData.output;\n} else if (inputData.text) {\n  rawText = inputData.text;\n} else if (typeof inputData === 'string') {\n  rawText = inputData;\n} else {\n  throw new Error(\"Could not find AI response in expected format\");\n}\n\n// Extract JSON from markdown code block\nconst jsonMatch = rawText.match(/```json\\s*([\\s\\S]*?)\\s*```/);\n\nif (!jsonMatch || !jsonMatch[1]) {\n  throw new Error(\"Could not find valid JSON in AI response\");\n}\n\nconst outputConfigData = JSON.parse(jsonMatch[1]);\n\n// Validate structure\nif (!outputConfigData.output_configurations || !Array.isArray(outputConfigData.output_configurations)) {\n  throw new Error(\"Invalid output configuration structure\");\n}\n\n// Get policy info from the policy creation step\nconst policyCreationData = $('Code5').first().json; // Adjust node name as needed\nconst policyId = policyCreationData.db_operations.policy.id;\nconst policyName = policyCreationData.db_operations.policy.name;\n\n// Calculate statistics\nconst totalEndNodes = outputConfigData.output_configurations.length;\nconst totalOutputs = outputConfigData.output_configurations.reduce(\n  (sum, nodeConfig) => sum + nodeConfig.outputs.length, \n  0\n);\n\n// Count total execution path entries\nconst totalPathEntries = outputConfigData.output_configurations.reduce(\n  (sum, nodeConfig) => sum + nodeConfig.outputs.reduce(\n    (outputSum, output) => outputSum + Object.keys(output.execution_path).length,\n    0\n  ),\n  0\n);\n\n// Return cleaned and validated data\nreturn {\n  policy_id: policyId,\n  policy_name: policyName,\n  output_configurations: outputConfigData.output_configurations,\n  statistics: {\n    total_end_nodes: totalEndNodes,\n    total_outputs: totalOutputs,\n    total_path_entries: totalPathEntries\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6580,
+        2720
+      ],
+      "id": "f41e68bf-9ad8-41ef-bd61-a2b5825a98f7",
+      "name": "Parse Output Config JSON"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"message\": \"Policy '{{ $json.policy_name }}' created successfully\",\n  \"policy_id\": {{ $json.policy_id }},\n  \"policy_name\": \"{{ $json.policy_name }}\",\n  \"display_status\": 4,\n  \"step_status\": 0\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        5200,
+        2720
+      ],
+      "id": "3898c19a-0570-4099-bca5-b3e92e4040e3",
+      "name": "Respond to Webhook1"
+    }
+  ],
+  "connections": {
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Request Identification and Categorization",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Switch1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch1": {
+      "main": [
+        [
+          {
+            "node": "SQL Query Generator",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Check Creation Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "String to JSON convert": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "SQL Query Generator",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "String to JSON convert1": {
+      "main": [
+        [
+          {
+            "node": "Postgres",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres": {
+      "main": [
+        [
+          {
+            "node": "Count No. of Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SQL Query Generator": {
+      "main": [
+        [
+          {
+            "node": "String to JSON convert1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code1": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Count No. of Results": {
+      "main": [
+        [
+          {
+            "node": "Switch3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres1": {
+      "main": [
+        [
+          {
+            "node": "Code1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch3": {
+      "main": [
+        [
+          {
+            "node": "Postgres1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Postgres2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres2": {
+      "main": [
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook1 (solve this)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres3": {
+      "main": [
+        [
+          {
+            "node": "Switch4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch4": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook3",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Postgres4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres4": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Step status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Creation Type": {
+      "main": [
+        [
+          {
+            "node": "Postgres3",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Postgres9",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Request Identification and Categorization1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Postgres11",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model2": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Request Identification and Categorization1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Request Identification and Categorization1": {
+      "main": [
+        [
+          {
+            "node": "String to JSON convert2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "String to JSON convert2": {
+      "main": [
+        [
+          {
+            "node": "Switch5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch5": {
+      "main": [
+        [
+          {
+            "node": "Postgres5",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get all categories",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres5": {
+      "main": [
+        [
+          {
+            "node": "Switch6",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch6": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook5",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Postgres6",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres6": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook6",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get all categories": {
+      "main": [
+        [
+          {
+            "node": "Format Category List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Category List": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook7",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model3": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Request Identification and Categorization2",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Request Identification and Categorization2": {
+      "main": [
+        [
+          {
+            "node": "String to JSON convert3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "String to JSON convert3": {
+      "main": [
+        [
+          {
+            "node": "Postgres7",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres7": {
+      "main": [
+        [
+          {
+            "node": "Switch7",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch7": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook8",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Postgres8",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres8": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook9",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres9": {
+      "main": [
+        [
+          {
+            "node": "Format Schema for AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Schema for AI": {
+      "main": [
+        [
+          {
+            "node": "Generate Rule from Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model4": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Generate Rule from Text",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Rule JSON": {
+      "main": [
+        [
+          {
+            "node": "Calculate Position",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Rule from Text": {
+      "main": [
+        [
+          {
+            "node": "Parse Rule JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres10": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook10",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code2": {
+      "main": [
+        [
+          {
+            "node": "Postgres10",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Request Identification and Categorization": {
+      "main": [
+        [
+          {
+            "node": "String to JSON convert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Step status": {
+      "main": [
+        [
+          {
+            "node": "Request Identification and Categorization",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Request Identification and Categorization2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate Position": {
+      "main": [
+        [
+          {
+            "node": "Code2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Code3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code3": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres11": {
+      "main": [
+        [
+          {
+            "node": "Format Schema for AI1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Schema for AI1": {
+      "main": [
+        [
+          {
+            "node": "Rule Generator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model5": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Rule Generator",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code4": {
+      "main": [
+        [
+          {
+            "node": "Canvas Schema",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model6": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Canvas Schema",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code5": {
+      "main": [
+        [
+          {
+            "node": "Code6",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code6": {
+      "main": [
+        [
+          {
+            "node": "Postgres12",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres12": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rule Generator": {
+      "main": [
+        [
+          {
+            "node": "Code4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Canvas Schema": {
+      "main": [
+        [
+          {
+            "node": "Code5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Policy Info": {
+      "main": [
+        [
+          {
+            "node": "Output Config Generator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Output Config Generator": {
+      "main": [
+        [
+          {
+            "node": "Parse Output Config JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model7": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Output Config Generator",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres13": {
+      "main": [
+        []
+      ]
+    },
+    "Code8": {
+      "main": [
+        [
+          {
+            "node": "Postgres13",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Output Config JSON": {
+      "main": [
+        [
+          {
+            "node": "Code8",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "93ba2dc9de740c48f0d31b81d5155fa6d9f9f500747168f013ba61119dd22ab0"
+  }
+}
